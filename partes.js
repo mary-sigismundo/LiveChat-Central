@@ -5,6 +5,21 @@
  * Unicode) permanecem como imagem, para aparecerem no painel.
  */
 
+function identificarGifAnimado(imagem) {
+    const origem = imagem.currentSrc || imagem.getAttribute("src") || "";
+    const descricao = [
+        origem,
+        imagem.getAttribute("alt") || "",
+        imagem.getAttribute("aria-label") || "",
+        imagem.getAttribute("data-testid") || ""
+    ].join(" ");
+
+    return /(?:\.gif(?:[?#]|$)|giphy|tenor|animated|\bgif\b)/i.test(
+        descricao
+    );
+}
+
+
 function extrairPartes(elemento) {
     if (!elemento) return [];
 
@@ -41,6 +56,18 @@ function extrairPartes(elemento) {
             continue;
         }
 
+        if (no.tagName === "VIDEO") {
+            const origem = no.currentSrc ||
+                no.getAttribute("src") ||
+                no.querySelector("source")?.getAttribute("src") ||
+                "";
+
+            if (/^https:\/\//i.test(origem)) {
+                partes.push({ tipo: "video", src: origem });
+            }
+            continue;
+        }
+
         if (no.tagName !== "IMG") continue;
 
         const alt = (
@@ -49,6 +76,15 @@ function extrairPartes(elemento) {
             no.getAttribute("shared-tooltip-text") ||
             ""
         ).trim();
+        const origem = no.currentSrc || no.getAttribute("src") || "";
+
+        if (
+            /^https:\/\//i.test(origem) &&
+            identificarGifAnimado(no)
+        ) {
+            partes.push({ tipo: "gif", src: origem, alt: "" });
+            continue;
+        }
 
         // Emoji Unicode: o "alt" já é o próprio caractere.
         if (alt && !/^[\w:\-\s]+$/.test(alt)) {
@@ -56,10 +92,12 @@ function extrairPartes(elemento) {
             continue;
         }
 
-        const origem = no.currentSrc || no.getAttribute("src") || "";
-
         if (/^https:\/\//i.test(origem)) {
-            partes.push({ tipo: "imagem", src: origem, alt });
+            partes.push({
+                tipo: "imagem",
+                src: origem,
+                alt
+            });
         } else if (alt) {
             adicionarTexto(" " + alt + " ");
         }

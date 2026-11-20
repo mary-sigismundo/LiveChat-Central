@@ -32,6 +32,15 @@
                 <h1>Comentários da Live – PES</h1>
             </div>
 
+            <button
+                id="botaoHistorico"
+                class="botao-historico"
+                type="button"
+                aria-label="Abrir histórico de comentários"
+            >
+                Histórico
+            </button>
+
         </header>
 
 
@@ -66,6 +75,18 @@
                     ></span>
                 </button>
 
+                <button
+                    id="botaoSomenteNomes"
+                    class="botao-somente-nomes"
+                    type="button"
+                    aria-label="Alternar exibição somente dos nomes"
+                    aria-pressed="false"
+                >
+                    <span aria-hidden="true">@</span>
+                    Nomes
+                    <span class="indicador-modo-nomes" aria-hidden="true"></span>
+                </button>
+
             </div>
 
 
@@ -74,7 +95,7 @@
                 <button
                     id="diminuirFonte"
                     type="button"
-                    title="Diminuir fonte"
+                    aria-label="Diminuir fonte"
                 >
                     −
                 </button>
@@ -82,12 +103,31 @@
                 <button
                     id="aumentarFonte"
                     type="button"
-                    title="Aumentar fonte"
+                    aria-label="Aumentar fonte"
                 >
                     +
                 </button>
 
             </div>
+
+            <button
+                id="adicionarComentarioManual"
+                class="botao-adicionar-manual"
+                type="button"
+                aria-label="Adicionar comentário manualmente"
+            >
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                >
+                    <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"></path>
+                </svg>
+            </button>
 
         </section>
 
@@ -134,7 +174,7 @@
                     id="botaoFontes"
                     class="botao-fontes"
                     type="button"
-                    title="Ver as páginas que estão enviando comentários"
+                    aria-label="Ver as páginas que estão enviando comentários"
                 >
                     Fontes
                 </button>
@@ -164,14 +204,14 @@
 
 
     <!-- PÁGINAS DE ONDE VÊM OS COMENTÁRIOS -->
-    <dialog id="janelaFontes" class="janela-fontes">
+    <dialog id="janelaFontes" class="janela-fontes janela-historico">
 
-        <div class="janela-fontes-cabecalho">
-            <h2>Páginas enviando comentários</h2>
+        <div class="janela-fontes-cabecalho janela-historico-cabecalho">
+            <h2>Fontes dos comentários</h2>
 
             <button
                 id="fecharFontes"
-                class="botao-fechar-fontes"
+                class="botao-fechar-fontes botao-fechar-historico"
                 type="button"
                 aria-label="Fechar"
             >
@@ -179,11 +219,180 @@
             </button>
         </div>
 
-        <ul id="listaFontes" class="lista-fontes"></ul>
+        <ul id="listaFontes" class="lista-fontes lista-historico"></ul>
 
         <p id="fontesVazia" class="fontes-vazia">
             Nenhuma página enviou comentários ainda.
         </p>
+
+    </dialog>
+
+    <!-- AÇÕES DO COMENTÁRIO NA TELA PRINCIPAL -->
+    <div id="menuContextoComentario" class="menu-contexto-historico" hidden>
+        <button id="editarComentarioContexto" type="button">
+            Editar comentário
+        </button>
+        <button id="restaurarComentarioContexto" type="button">
+            Restaurar comentário original
+        </button>
+        <button id="apagarComentarioContexto" type="button">
+            Excluir permanentemente
+        </button>
+    </div>
+
+    <!-- EDIÇÃO DE COMENTÁRIO -->
+    <dialog id="janelaEdicaoComentario" class="janela-edicao-comentario">
+        <form id="formEdicaoComentario" class="form-edicao-comentario">
+            <div class="janela-edicao-cabecalho">
+                <h2>Editar comentário</h2>
+                <button
+                    id="fecharEdicaoComentario"
+                    class="botao-fechar-edicao"
+                    type="button"
+                    aria-label="Fechar edição"
+                >
+                    ×
+                </button>
+            </div>
+
+            <label>
+                Nome de usuário
+                <input id="edicaoUsuarioComentario" name="nome" type="text" required maxlength="200">
+            </label>
+
+            <label>
+                Comentário
+                <textarea id="edicaoTextoComentario" name="texto" rows="6"></textarea>
+            </label>
+
+            <div class="detalhes-edicao-comentario">
+                <span id="edicaoOrigemComentario"></span>
+                <span id="edicaoRecebidoComentario"></span>
+            </div>
+
+            <p id="erroEdicaoComentario" class="erro-edicao-comentario" aria-live="polite"></p>
+
+            <div class="acoes-edicao-comentario">
+                <button id="cancelarEdicaoComentario" class="botao-desfazer" type="button">
+                    Cancelar
+                </button>
+                <button id="salvarEdicaoComentario" class="botao-pausa" type="submit">
+                    Salvar alterações
+                </button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- CADASTRO MANUAL DE COMENTÁRIO -->
+    <dialog id="janelaComentarioManual" class="janela-edicao-comentario">
+        <form id="formComentarioManual" class="form-edicao-comentario">
+            <div class="janela-edicao-cabecalho">
+                <h2>Adicionar comentário</h2>
+                <button
+                    id="fecharComentarioManual"
+                    class="botao-fechar-edicao"
+                    type="button"
+                    aria-label="Fechar cadastro"
+                >
+                    ×
+                </button>
+            </div>
+
+            <label>
+                Nome de usuário
+                <input id="nomeComentarioManual" name="nome" type="text" required maxlength="200">
+            </label>
+
+            <label>
+                Comentário
+                <textarea id="textoComentarioManual" name="texto" required rows="6"></textarea>
+            </label>
+
+            <label>
+                Origem do comentário
+                <select id="origemComentarioManual" name="origem">
+                    <option value="manual">Manual</option>
+                    <option value="whatsapp">WhatsApp</option>
+                </select>
+            </label>
+
+            <p id="erroComentarioManual" class="erro-edicao-comentario" aria-live="polite"></p>
+
+            <div class="acoes-edicao-comentario">
+                <button id="cancelarComentarioManual" class="botao-desfazer" type="button">
+                    Cancelar
+                </button>
+                <button id="salvarComentarioManual" class="botao-pausa" type="submit">
+                    Adicionar comentário
+                </button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- HISTÓRICO PERSISTENTE DE COMENTÁRIOS -->
+    <dialog id="janelaHistorico" class="janela-historico">
+
+        <div class="janela-historico-cabecalho">
+            <h2>Histórico de comentários</h2>
+            <span id="quantidadeHistorico" class="contador-historico"></span>
+
+            <button
+                id="fecharHistorico"
+                class="botao-fechar-historico"
+                type="button"
+                aria-label="Fechar histórico"
+            >
+                ×
+            </button>
+        </div>
+
+        <div class="acoes-historico">
+            <span id="quantidadeSelecionadaHistorico" class="quantidade-selecionada-historico"></span>
+            <div class="botoes-acoes-historico">
+                <button
+                    id="botaoFontesHistorico"
+                    class="botao-fontes-historico"
+                    type="button"
+                >
+                    Fontes
+                </button>
+                <button
+                    id="exportarComentariosHistorico"
+                    class="botao-exportar-historico"
+                    type="button"
+                    disabled
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z"></path>
+                        <path d="M13 3v7h7M12 13v6m-3-3 3 3 3-3"></path>
+                    </svg>
+                    Exportar comentários
+                </button>
+                <button
+                    id="apagarHistorico"
+                    class="botao-apagar-historico"
+                    type="button"
+                    aria-label="Apagar todo o histórico"
+                    disabled
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v7m6-7v7"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <p id="mensagemHistorico" class="mensagem-historico" aria-live="polite"></p>
+        <div id="listaHistorico" class="lista-historico"></div>
+        <p id="historicoVazio" class="historico-vazio">
+            Nenhum comentário salvo no histórico.
+        </p>
+
+        <div id="menuContextoHistorico" class="menu-contexto-historico" hidden>
+            <button id="selecionarComentarioContexto" type="button">
+                Selecionar para excluir
+            </button>
+        </div>
 
     </dialog>
 

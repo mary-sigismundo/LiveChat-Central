@@ -7,6 +7,8 @@
  */
 
 const CHAVE_COMENTARIOS = "livechat_comentarios_processados";
+const CHAVE_HISTORICO_COMENTARIOS = "livechat_historico_comentarios";
+const CHAVE_HISTORICO_APAGADOS = "livechat_historico_comentarios_apagados";
 const LIMITE_COMENTARIOS = 6000;
 const VALIDADE_COMENTARIOS = 30 * 24 * 60 * 60 * 1000;
 
@@ -98,6 +100,29 @@ async function atualizarEstadoPainel() {
     }
 }
 
+function solicitarReleituraComentarios(aba) {
+    if (
+        !aba ||
+        typeof aba.id !== "number" ||
+        !identificarPlataforma(aba.url)
+    ) {
+        return;
+    }
+
+    chrome.tabs.sendMessage(
+        aba.id,
+        { tipo: "RELER_COMENTARIOS" },
+        () => {
+            if (chrome.runtime.lastError) {
+                console.warn(
+                    "Não foi possível solicitar releitura dos comentários:",
+                    chrome.runtime.lastError.message
+                );
+            }
+        }
+    );
+}
+
 
 /* =====================================
    IDENTIFICADOR ALTERNATIVO
@@ -145,7 +170,7 @@ function validarHorario(valor) {
 ===================================== */
 
 function validarPartes(valor) {
-    if (!Array.isArray(valor) || valor.length > 200) return [];
+    if (!Array.isArray(valor)) return [];
 
     const partes = [];
 
@@ -155,15 +180,21 @@ function validarPartes(valor) {
         if (parte.tipo === "texto" && typeof parte.valor === "string") {
             partes.push({ tipo: "texto", valor: parte.valor });
         } else if (
-            parte.tipo === "imagem" &&
+            (parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video") &&
             typeof parte.src === "string" &&
             /^https:\/\//i.test(parte.src)
         ) {
-            partes.push({
-                tipo: "imagem",
-                src: parte.src,
-                alt: typeof parte.alt === "string" ? parte.alt : ""
-            });
+            partes.push(
+                parte.tipo === "video"
+                    ? { tipo: "video", src: parte.src }
+                    : {
+                        tipo: parte.tipo,
+                        src: parte.src,
+                        alt: typeof parte.alt === "string" ? parte.alt : ""
+                    }
+            );
         }
     }
 
@@ -219,6 +250,465 @@ async function registrarComentario(id) {
 
 
 /* =====================================
+   HISTÓRICO PERSISTENTE DE COMENTÁRIOS
+===================================== */
+
+async function registrarNoHistorico(comentario) {
+
+    const resultado = await chrome.storage.local.get(
+        [CHAVE_HISTORICO_COMENTARIOS, CHAVE_HISTORICO_APAGADOS]
+    );
+
+    const historico = Array.isArray(
+        resultado[CHAVE_HISTORICO_COMENTARIOS]
+    )
+        ? resultado[CHAVE_HISTORICO_COMENTARIOS]
+        : [];
+    const apagados = Array.isArray(
+        resultado[CHAVE_HISTORICO_APAGADOS]
+    )
+        ? resultado[CHAVE_HISTORICO_APAGADOS]
+        : [];
+    const chaveComentario = JSON.stringify([
+        comentario.origem,
+        comentario.idOriginal
+    ]);
+
+    if (apagados.some(registro => (
+        registro &&
+        JSON.stringify([registro.origem, registro.idOriginal]) ===
+            chaveComentario
+    ))) return;
+
+    const existente = historico.find(registro => (
+        registro &&
+        registro.origem === comentario.origem &&
+        registro.idOriginal === comentario.idOriginal
+    ));
+
+    if (existente) {
+        let registroAtualizado = existente;
+        const possuiNovaFonte = (
+            (!existente.urlAba && comentario.urlAba) ||
+            (!existente.tituloAba && comentario.tituloAba)
+        );
+
+        if (possuiNovaFonte) {
+            registroAtualizado = {
+                ...existente,
+                urlAba: existente.urlAba || comentario.urlAba || "",
+                tituloAba: existente.tituloAba || comentario.tituloAba || ""
+            };
+            historico[historico.indexOf(existente)] = registroAtualizado;
+
+            await chrome.storage.local.set({
+                [CHAVE_HISTORICO_COMENTARIOS]: historico
+            });
+        }
+
+        const comentarioComFonte = {
+            ...comentario,
+            urlAba: registroAtualizado.urlAba || comentario.urlAba || "",
+            tituloAba: registroAtualizado.tituloAba || comentario.tituloAba || ""
+        };
+
+        return existente.editadoManualmente || existente.conteudoRestaurado
+            ? {
+                ...comentarioComFonte,
+                nome: existente.nome,
+                texto: existente.texto,
+                partes: existente.partes,
+                recebidoEm: existente.recebidoEm,
+                podeExpandir: false,
+                conteudoOriginal: existente.conteudoOriginal || null,
+                conteudoRestaurado: Boolean(existente.conteudoRestaurado),
+                editadoManualmente: Boolean(existente.editadoManualmente)
+            }
+            : comentarioComFonte;
+    }
+
+    historico.push(comentario);
+
+    await chrome.storage.local.set({
+        [CHAVE_HISTORICO_COMENTARIOS]: historico
+    });
+
+    return comentario;
+}
+
+
+async function comentarioFoiExcluidoPermanentemente(origem, idOriginal) {
+
+    const resultado = await chrome.storage.local.get(
+        CHAVE_HISTORICO_APAGADOS
+    );
+    const apagados = resultado[CHAVE_HISTORICO_APAGADOS];
+
+    return Array.isArray(apagados) && apagados.some(registro => (
+        registro &&
+        registro.origem === origem &&
+        registro.idOriginal === idOriginal
+    ));
+}
+
+
+async function atualizarHistoricoFacebook(comentario) {
+
+    const resultado = await chrome.storage.local.get(
+        CHAVE_HISTORICO_COMENTARIOS
+    );
+
+    const historico = resultado[CHAVE_HISTORICO_COMENTARIOS];
+
+    if (!Array.isArray(historico)) return;
+
+    const registro = historico.find(item => (
+        item &&
+        item.origem === "facebook" &&
+        item.idOriginal === comentario.idOriginal
+    ));
+
+    if (
+        !registro ||
+        registro.editadoManualmente ||
+        registro.conteudoRestaurado
+    ) return;
+
+    registro.nome = comentario.nome || registro.nome;
+    registro.texto = comentario.texto;
+    registro.partes = comentario.partes;
+
+    await chrome.storage.local.set({
+        [CHAVE_HISTORICO_COMENTARIOS]: historico
+    });
+}
+
+
+function editarComentarioPainel(mensagem, remetente, responder) {
+
+    if (!mensagemVeioDoPainel(remetente)) {
+        responder({ ok: false, erro: "Solicitação não autorizada." });
+        return;
+    }
+
+    const dados = mensagem.comentario;
+
+    if (
+        !dados ||
+        !["youtube", "facebook", "manual", "whatsapp"].includes(dados.origem) ||
+        typeof dados.idOriginal !== "string" ||
+        !dados.idOriginal ||
+        typeof dados.nome !== "string" ||
+        !dados.nome.trim() ||
+        typeof dados.texto !== "string" ||
+        (
+            !dados.texto.trim() &&
+            !validarPartes(dados.partes).some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ))
+        )
+    ) {
+        responder({ ok: false, erro: "Os dados editados são inválidos." });
+        return;
+    }
+
+    const comentarioEditado = {
+        origem: dados.origem,
+        idOriginal: dados.idOriginal,
+        nome: dados.nome.trim().slice(0, 200),
+        texto: dados.texto.trim(),
+        partes: [
+            ...(dados.texto.trim()
+                ? [{ tipo: "texto", valor: dados.texto.trim() }]
+                : []),
+            ...validarPartes(dados.partes).filter(parte => (
+                parte.tipo !== "texto"
+            ))
+        ],
+        editadoManualmente: true
+    };
+
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+
+            if (await comentarioFoiExcluidoPermanentemente(
+                comentarioEditado.origem,
+                comentarioEditado.idOriginal
+            )) {
+                responder({
+                    ok: false,
+                    erro: "Este comentário já foi excluído permanentemente."
+                });
+                return;
+            }
+
+            const resultado = await chrome.storage.local.get(
+                CHAVE_HISTORICO_COMENTARIOS
+            );
+            const historico = resultado[CHAVE_HISTORICO_COMENTARIOS];
+            const registro = Array.isArray(historico)
+                ? historico.find(item => (
+                    item &&
+                    item.origem === comentarioEditado.origem &&
+                    item.idOriginal === comentarioEditado.idOriginal
+                ))
+                : null;
+
+            if (!registro) {
+                responder({
+                    ok: false,
+                    erro: "O comentário não foi encontrado no histórico."
+                });
+                return;
+            }
+
+            if (!registro.conteudoOriginal && !registro.editadoManualmente) {
+                registro.conteudoOriginal = {
+                    nome: registro.nome || "",
+                    texto: typeof registro.texto === "string"
+                        ? registro.texto
+                        : "",
+                    partes: validarPartes(registro.partes)
+                };
+            }
+
+            if (registro) {
+                registro.nome = comentarioEditado.nome;
+                registro.texto = comentarioEditado.texto;
+                registro.partes = comentarioEditado.partes;
+                registro.editadoManualmente = true;
+                registro.conteudoRestaurado = false;
+                delete registro.nomeUsuario;
+
+                await chrome.storage.local.set({
+                    [CHAVE_HISTORICO_COMENTARIOS]: historico
+                });
+            }
+
+            responder({
+                ok: true,
+                comentario: {
+                    ...comentarioEditado,
+                    conteudoOriginal: registro.conteudoOriginal || null
+                },
+                historicoAtualizado: true
+            });
+        })
+        .catch(erro => {
+            console.error("Erro ao editar comentário:", erro);
+            responder({
+                ok: false,
+                erro: "Não foi possível salvar as alterações."
+            });
+        });
+}
+
+
+function restaurarComentarioOriginalPainel(mensagem, remetente, responder) {
+
+    if (!mensagemVeioDoPainel(remetente)) {
+        responder({ ok: false, erro: "Solicitação não autorizada." });
+        return;
+    }
+
+    const dados = mensagem.comentario;
+
+    if (
+        !dados ||
+        !["youtube", "facebook", "manual", "whatsapp"].includes(dados.origem) ||
+        typeof dados.idOriginal !== "string" ||
+        !dados.idOriginal
+    ) {
+        responder({ ok: false, erro: "Comentário inválido." });
+        return;
+    }
+
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+            const resultado = await chrome.storage.local.get(
+                CHAVE_HISTORICO_COMENTARIOS
+            );
+            const historico = resultado[CHAVE_HISTORICO_COMENTARIOS];
+            const registro = Array.isArray(historico)
+                ? historico.find(item => (
+                    item &&
+                    item.origem === dados.origem &&
+                    item.idOriginal === dados.idOriginal
+                ))
+                : null;
+
+            if (!registro || !registro.conteudoOriginal) {
+                responder({
+                    ok: false,
+                    erro: "Não há uma cópia original disponível para este comentário."
+                });
+                return;
+            }
+
+            registro.nome = registro.conteudoOriginal.nome;
+            registro.texto = registro.conteudoOriginal.texto;
+            registro.partes = validarPartes(
+                registro.conteudoOriginal.partes
+            );
+            registro.editadoManualmente = false;
+            registro.conteudoRestaurado = true;
+            delete registro.conteudoOriginal;
+            delete registro.nomeUsuario;
+
+            await chrome.storage.local.set({
+                [CHAVE_HISTORICO_COMENTARIOS]: historico
+            });
+
+            responder({
+                ok: true,
+                comentario: {
+                    origem: registro.origem,
+                    idOriginal: registro.idOriginal,
+                    nome: registro.nome,
+                    texto: registro.texto,
+                    partes: registro.partes,
+                    recebidoEm: registro.recebidoEm,
+                    horarioPlataforma: registro.horarioPlataforma
+                }
+            });
+        })
+        .catch(erro => {
+            console.error("Erro ao restaurar comentário original:", erro);
+            responder({
+                ok: false,
+                erro: "Não foi possível restaurar o comentário original."
+            });
+        });
+}
+
+
+function adicionarComentarioManual(mensagem, remetente, responder) {
+
+    if (!mensagemVeioDoPainel(remetente)) {
+        responder({ ok: false, erro: "Solicitação não autorizada." });
+        return;
+    }
+
+    const dados = mensagem.comentario;
+
+    if (
+        !dados ||
+        (dados.origem !== "manual" && dados.origem !== "whatsapp") ||
+        typeof dados.nome !== "string" ||
+        !dados.nome.trim() ||
+        typeof dados.texto !== "string" ||
+        !dados.texto.trim()
+    ) {
+        responder({ ok: false, erro: "Preencha o nome e o comentário." });
+        return;
+    }
+
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+            const idOriginal = dados.origem + ":" + (
+                typeof crypto.randomUUID === "function"
+                    ? crypto.randomUUID()
+                    : Date.now() + ":" + Math.random().toString(36).slice(2)
+            );
+            const comentario = {
+                id: idOriginal,
+                idOriginal,
+                origem: dados.origem,
+                nome: dados.nome.trim().slice(0, 200),
+                texto: dados.texto.trim(),
+                partes: [{ tipo: "texto", valor: dados.texto.trim() }],
+                horarioPlataforma: null,
+                recebidoEm: Date.now()
+            };
+
+            await registrarNoHistorico(comentario);
+            responder({ ok: true, comentario });
+        })
+        .catch(erro => {
+            console.error("Erro ao adicionar comentário manual:", erro);
+            responder({
+                ok: false,
+                erro: "Não foi possível salvar o comentário."
+            });
+        });
+}
+
+
+function excluirComentarioPermanentemente(mensagem, remetente, responder) {
+
+    if (!mensagemVeioDoPainel(remetente)) {
+        responder({ ok: false, erro: "Solicitação não autorizada." });
+        return;
+    }
+
+    const comentario = mensagem.comentario;
+
+    if (
+        !comentario ||
+        !["youtube", "facebook", "manual", "whatsapp"].includes(comentario.origem) ||
+        typeof comentario.idOriginal !== "string" ||
+        !comentario.idOriginal
+    ) {
+        responder({ ok: false, erro: "Comentário inválido." });
+        return;
+    }
+
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+
+            const resultado = await chrome.storage.local.get(
+                [CHAVE_HISTORICO_COMENTARIOS, CHAVE_HISTORICO_APAGADOS]
+            );
+            const historico = Array.isArray(
+                resultado[CHAVE_HISTORICO_COMENTARIOS]
+            )
+                ? resultado[CHAVE_HISTORICO_COMENTARIOS]
+                : [];
+            const apagados = Array.isArray(
+                resultado[CHAVE_HISTORICO_APAGADOS]
+            )
+                ? resultado[CHAVE_HISTORICO_APAGADOS]
+                : [];
+            const restante = historico.filter(item => !(
+                item &&
+                item.origem === comentario.origem &&
+                item.idOriginal === comentario.idOriginal
+            ));
+
+            if (!apagados.some(item => (
+                item &&
+                item.origem === comentario.origem &&
+                item.idOriginal === comentario.idOriginal
+            ))) {
+                apagados.push({
+                    origem: comentario.origem,
+                    idOriginal: comentario.idOriginal
+                });
+            }
+
+            await chrome.storage.local.set({
+                [CHAVE_HISTORICO_COMENTARIOS]: restante,
+                [CHAVE_HISTORICO_APAGADOS]: apagados
+            });
+
+            responder({ ok: true });
+        })
+        .catch(erro => {
+            console.error(
+                "Erro ao excluir comentário permanentemente:",
+                erro
+            );
+            responder({
+                ok: false,
+                erro: "Não foi possível excluir o comentário permanentemente."
+            });
+        });
+}
+
+
+/* =====================================
    REMOVER REGISTRO
 ===================================== */
 
@@ -247,15 +737,7 @@ async function reiniciarCaptura() {
     const abas = await chrome.tabs.query({});
 
     for (const aba of abas) {
-        if (identificarPlataforma(aba.url)) {
-            chrome.tabs.sendMessage(
-                aba.id,
-                { tipo: "RELER_COMENTARIOS" },
-                () => {
-                    void chrome.runtime.lastError;
-                }
-            );
-        }
+        solicitarReleituraComentarios(aba);
     }
 }
 
@@ -275,6 +757,126 @@ function mensagemVeioDoPainel(remetente) {
         remetente.url &&
         remetente.url.startsWith(urlPainel)
     );
+}
+
+
+/* =====================================
+   APAGAR COMENTÁRIOS DO HISTÓRICO
+===================================== */
+
+function apagarHistoricoComentarios(mensagem, remetente, responder) {
+
+    if (!mensagemVeioDoPainel(remetente)) {
+        responder({ ok: false, erro: "Solicitação não autorizada." });
+        return;
+    }
+
+    if (
+        typeof mensagem.apagarTudo !== "boolean" ||
+        !Array.isArray(mensagem.comentarios) ||
+        (!mensagem.apagarTudo && mensagem.comentarios.length === 0)
+    ) {
+        responder({ ok: false, erro: "Seleção de comentários inválida." });
+        return;
+    }
+
+    const identificadores = new Set();
+
+    for (const comentario of mensagem.comentarios) {
+        if (
+            !comentario ||
+            !["youtube", "facebook", "manual", "whatsapp"].includes(comentario.origem) ||
+            typeof comentario.idOriginal !== "string" ||
+            !comentario.idOriginal
+        ) {
+            responder({ ok: false, erro: "Seleção de comentários inválida." });
+            return;
+        }
+
+        identificadores.add(JSON.stringify([
+            comentario.origem,
+            comentario.idOriginal
+        ]));
+    }
+
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+
+            const resultado = await chrome.storage.local.get(
+                [CHAVE_HISTORICO_COMENTARIOS, CHAVE_HISTORICO_APAGADOS]
+            );
+            const historico = Array.isArray(
+                resultado[CHAVE_HISTORICO_COMENTARIOS]
+            )
+                ? resultado[CHAVE_HISTORICO_COMENTARIOS]
+                : [];
+            const registrosApagados = Array.isArray(
+                resultado[CHAVE_HISTORICO_APAGADOS]
+            )
+                ? resultado[CHAVE_HISTORICO_APAGADOS]
+                : [];
+            const registrosRemovidos = mensagem.apagarTudo
+                ? historico
+                : historico.filter(comentario => (
+                    comentario &&
+                    identificadores.has(JSON.stringify([
+                        comentario.origem,
+                        comentario.idOriginal
+                    ]))
+                ));
+            const chavesApagadas = new Set(
+                registrosApagados
+                    .filter(Boolean)
+                    .map(comentario => JSON.stringify([
+                        comentario.origem,
+                        comentario.idOriginal
+                    ]))
+            );
+
+            registrosRemovidos.forEach(comentario => {
+                if (
+                    comentario &&
+                    typeof comentario.idOriginal === "string" &&
+                    ["youtube", "facebook", "manual", "whatsapp"].includes(
+                        comentario.origem
+                    )
+                ) {
+                    chavesApagadas.add(JSON.stringify([
+                        comentario.origem,
+                        comentario.idOriginal
+                    ]));
+                }
+            });
+
+            const restante = mensagem.apagarTudo
+                ? []
+                : historico.filter(comentario => (
+                    !comentario ||
+                    !identificadores.has(JSON.stringify([
+                        comentario.origem,
+                        comentario.idOriginal
+                    ]))
+                ));
+            const quantidadeApagada = historico.length - restante.length;
+
+            await chrome.storage.local.set({
+                [CHAVE_HISTORICO_COMENTARIOS]: restante,
+                [CHAVE_HISTORICO_APAGADOS]: Array.from(chavesApagadas)
+                    .map(chave => {
+                        const [origem, idOriginal] = JSON.parse(chave);
+                        return { origem, idOriginal };
+                    })
+            });
+
+            responder({ ok: true, apagados: quantidadeApagada });
+        })
+        .catch(erro => {
+            console.error("Erro ao apagar comentários do histórico:", erro);
+            responder({
+                ok: false,
+                erro: "Não foi possível apagar os comentários do histórico."
+            });
+        });
 }
 
 
@@ -341,7 +943,7 @@ function encaminharExpansaoFacebook(mensagem, remetente, responder) {
    RECEBER ATUALIZAÇÃO DO FACEBOOK
 ===================================== */
 
-async function receberAtualizacaoFacebook(mensagem, remetente, responder) {
+function receberAtualizacaoFacebook(mensagem, remetente, responder) {
 
     const plataforma = identificarPlataforma(
         remetente.tab?.url
@@ -359,24 +961,46 @@ async function receberAtualizacaoFacebook(mensagem, remetente, responder) {
         typeof dados.idOriginal !== "string" ||
         !dados.idOriginal ||
         typeof dados.texto !== "string" ||
-        !dados.texto.trim()
+        (
+            !dados.texto.trim() &&
+            !validarPartes(dados.partes).some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ))
+        )
     ) {
         responder({ ok: false });
         return;
     }
 
-    const entregue = await enviarAoPainel({
-        tipo: "ATUALIZAR_COMENTARIO_FACEBOOK",
-        comentario: {
-            idOriginal: dados.idOriginal,
-            idFacebook: dados.idFacebook || "",
-            nome: dados.nome || "Usuário",
-            texto: dados.texto.trim(),
-            podeExpandir: Boolean(dados.podeExpandir)
-        }
-    });
+    let comentario = {
+        idOriginal: dados.idOriginal,
+        idFacebook: dados.idFacebook || "",
+        nome: dados.nome || "Usuário",
+        texto: dados.texto.trim(),
+        partes: validarPartes(dados.partes),
+        podeExpandir: Boolean(dados.podeExpandir)
+    };
 
-    responder({ ok: entregue });
+    filaDeProcessamento = filaDeProcessamento
+        .then(async () => {
+            await atualizarHistoricoFacebook(comentario);
+
+            const entregue = await enviarAoPainel({
+                tipo: "ATUALIZAR_COMENTARIO_FACEBOOK",
+                comentario
+            });
+
+            responder({ ok: entregue });
+        })
+        .catch(erro => {
+            console.error(
+                "Erro ao atualizar comentário no histórico:",
+                erro
+            );
+            responder({ ok: false });
+        });
 }
 
 
@@ -386,7 +1010,11 @@ async function receberAtualizacaoFacebook(mensagem, remetente, responder) {
 
 chrome.tabs.onCreated.addListener(atualizarEstadoPainel);
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, aba) => {
+    if (changeInfo.status === "complete") {
+        solicitarReleituraComentarios(aba);
+    }
+
     if (changeInfo.url || changeInfo.status === "complete") {
         atualizarEstadoPainel();
     }
@@ -466,6 +1094,33 @@ chrome.runtime.onMessage.addListener(
             return;
         }
 
+        /* APAGAR COMENTÁRIOS DO HISTÓRICO */
+
+        if (mensagem.tipo === "APAGAR_HISTORICO_COMENTARIOS") {
+            apagarHistoricoComentarios(mensagem, remetente, responder);
+            return true;
+        }
+
+        if (mensagem.tipo === "EDITAR_COMENTARIO_PAINEL") {
+            editarComentarioPainel(mensagem, remetente, responder);
+            return true;
+        }
+
+        if (mensagem.tipo === "RESTAURAR_COMENTARIO_ORIGINAL") {
+            restaurarComentarioOriginalPainel(mensagem, remetente, responder);
+            return true;
+        }
+
+        if (mensagem.tipo === "ADICIONAR_COMENTARIO_MANUAL") {
+            adicionarComentarioManual(mensagem, remetente, responder);
+            return true;
+        }
+
+        if (mensagem.tipo === "EXCLUIR_COMENTARIO_PERMANENTEMENTE") {
+            excluirComentarioPermanentemente(mensagem, remetente, responder);
+            return true;
+        }
+
 
         /* PEDIDO DE EXPANSÃO DO FACEBOOK */
 
@@ -493,9 +1148,7 @@ chrome.runtime.onMessage.addListener(
                 mensagem,
                 remetente,
                 responder
-            ).catch(() => {
-                responder({ ok: false });
-            });
+            );
 
             return true;
         }
@@ -526,10 +1179,21 @@ chrome.runtime.onMessage.addListener(
 
         const dados = mensagem.comentario;
 
+        const partes = validarPartes(dados && dados.partes);
+        const textoRecebido = typeof (dados && dados.texto) === "string"
+            ? dados.texto.trim()
+            : "";
+
         if (
             !dados ||
-            typeof dados.texto !== "string" ||
-            !dados.texto.trim()
+            (
+                !textoRecebido &&
+                !partes.some(parte => (
+                    parte.tipo === "imagem" ||
+                    parte.tipo === "gif" ||
+                    parte.tipo === "video"
+                ))
+            )
         ) {
             responder({ ok: false });
             return;
@@ -541,7 +1205,7 @@ chrome.runtime.onMessage.addListener(
                 : "Usuário"
         );
 
-        const texto = dados.texto.trim();
+        const texto = textoRecebido;
 
         const id = (
             typeof dados.id === "string" && dados.id.trim()
@@ -559,6 +1223,34 @@ chrome.runtime.onMessage.addListener(
         filaDeProcessamento = filaDeProcessamento
             .then(async () => {
 
+                let comentario = {
+                    id,
+                    idOriginal: id,
+                    idFacebook: dados.idFacebook || "",
+                    nome,
+                    texto,
+                    partes,
+                    origem: plataformaEsperada,
+                    horarioPlataforma: validarHorario(dados.horario),
+                    recebidoEm: Date.now(),
+                    urlAba: remetente.tab.url || "",
+                    tituloAba: remetente.tab.title || ""
+                };
+
+                if (await comentarioFoiExcluidoPermanentemente(
+                    plataformaEsperada,
+                    id
+                )) {
+                    responder({
+                        ok: true,
+                        duplicado: true,
+                        excluidoPermanentemente: true
+                    });
+                    return;
+                }
+
+                comentario = await registrarNoHistorico(comentario) || comentario;
+
                 const novo = await registrarComentario(id);
 
                 if (!novo) {
@@ -573,16 +1265,8 @@ chrome.runtime.onMessage.addListener(
                 const entregue = await enviarAoPainel({
                     tipo: "NOVO_COMENTARIO",
                     comentario: {
-                        id,
-                        idOriginal: id,
-                        idFacebook: dados.idFacebook || "",
-                        nome,
-                        texto,
-                        partes: validarPartes(dados.partes),
-                        origem: plataformaEsperada,
-
-                        // Horário lido da plataforma (ms), se for plausível.
-                        horario: validarHorario(dados.horario),
+                        ...comentario,
+                        horario: comentario.horarioPlataforma,
 
                         podeExpandir: Boolean(dados.podeExpandir),
 
@@ -613,10 +1297,9 @@ chrome.runtime.onMessage.addListener(
                 });
 
             })
-            .catch((erro) => {
-
+            .catch(erro => {
+                console.error("Erro ao registrar comentário no histórico:", erro);
                 responder({ ok: false });
-
             });
 
         return true;

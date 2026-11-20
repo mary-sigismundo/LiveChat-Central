@@ -40,6 +40,11 @@ function extrairTextoComEmojis(elemento) {
     const copia = elemento.cloneNode(true);
 
     copia.querySelectorAll("img").forEach((imagem) => {
+        if (identificarGifAnimado(imagem)) {
+            imagem.remove();
+            return;
+        }
+
         const emoji = (
             imagem.getAttribute("alt") ||
             imagem.getAttribute("aria-label") ||
@@ -149,8 +154,9 @@ function lerComentario(elemento) {
     const nome = limparNome(autor);
 
     const texto = extrairTextoComEmojis(mensagem);
+    const partes = extrairPartes(mensagem);
 
-    if (!nome || !texto) return;
+    if (!nome || (!texto && partes.length === 0)) return;
 
     const id = identificarId(elemento);
 
@@ -162,7 +168,7 @@ function lerComentario(elemento) {
                     id,
                     nome,
                     texto,
-                    partes: extrairPartes(mensagem),
+                    partes,
                     horario: lerHorario(elemento),
                     origem: "youtube"
                 }

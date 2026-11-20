@@ -16,6 +16,7 @@ const comentariosExibidos = document.getElementById("comentariosExibidos");
 
 const botaoYoutube = document.getElementById("botaoYoutube");
 const botaoFacebook = document.getElementById("botaoFacebook");
+const botaoSomenteNomes = document.getElementById("botaoSomenteNomes");
 
 const indicadorYoutube = document.getElementById("indicadorYoutube");
 const indicadorFacebook = document.getElementById("indicadorFacebook");
@@ -28,17 +29,66 @@ const botaoDesfazer = document.getElementById("botaoDesfazer");
 
 const botaoFontes = document.getElementById("botaoFontes");
 const janelaFontes = document.getElementById("janelaFontes");
+const tituloJanelaFontes = janelaFontes.querySelector("h2");
 const fecharFontes = document.getElementById("fecharFontes");
 const listaFontes = document.getElementById("listaFontes");
 const fontesVazia = document.getElementById("fontesVazia");
+
+const menuContextoComentario = document.getElementById("menuContextoComentario");
+const editarComentarioContexto = document.getElementById("editarComentarioContexto");
+const restaurarComentarioContexto = document.getElementById("restaurarComentarioContexto");
+const apagarComentarioContexto = document.getElementById("apagarComentarioContexto");
+const janelaEdicaoComentario = document.getElementById("janelaEdicaoComentario");
+const formEdicaoComentario = document.getElementById("formEdicaoComentario");
+const fecharEdicaoComentario = document.getElementById("fecharEdicaoComentario");
+const cancelarEdicaoComentario = document.getElementById("cancelarEdicaoComentario");
+const salvarEdicaoComentario = document.getElementById("salvarEdicaoComentario");
+const edicaoUsuarioComentario = document.getElementById("edicaoUsuarioComentario");
+const edicaoTextoComentario = document.getElementById("edicaoTextoComentario");
+const edicaoOrigemComentario = document.getElementById("edicaoOrigemComentario");
+const edicaoRecebidoComentario = document.getElementById("edicaoRecebidoComentario");
+const erroEdicaoComentario = document.getElementById("erroEdicaoComentario");
+const adicionarComentarioManual = document.getElementById("adicionarComentarioManual");
+const janelaComentarioManual = document.getElementById("janelaComentarioManual");
+const formComentarioManual = document.getElementById("formComentarioManual");
+const fecharComentarioManual = document.getElementById("fecharComentarioManual");
+const cancelarComentarioManual = document.getElementById("cancelarComentarioManual");
+const salvarComentarioManual = document.getElementById("salvarComentarioManual");
+const nomeComentarioManual = document.getElementById("nomeComentarioManual");
+const textoComentarioManual = document.getElementById("textoComentarioManual");
+const origemComentarioManual = document.getElementById("origemComentarioManual");
+const erroComentarioManual = document.getElementById("erroComentarioManual");
+
+const botaoHistorico = document.getElementById("botaoHistorico");
+const janelaHistorico = document.getElementById("janelaHistorico");
+const fecharHistorico = document.getElementById("fecharHistorico");
+const listaHistorico = document.getElementById("listaHistorico");
+const historicoVazio = document.getElementById("historicoVazio");
+const mensagemHistorico = document.getElementById("mensagemHistorico");
+const quantidadeHistorico = document.getElementById("quantidadeHistorico");
+const quantidadeSelecionadaHistorico = document.getElementById("quantidadeSelecionadaHistorico");
+const botaoFontesHistorico = document.getElementById("botaoFontesHistorico");
+const apagarHistoricoBotao = document.getElementById("apagarHistorico");
+const exportarComentariosHistorico = document.getElementById("exportarComentariosHistorico");
+const menuContextoHistorico = document.getElementById("menuContextoHistorico");
+const selecionarComentarioContexto = document.getElementById("selecionarComentarioContexto");
 
 
 /* =====================================
    ESTADO DO PAINEL
 ===================================== */
 
+const CHAVE_HISTORICO_COMENTARIOS = "livechat_historico_comentarios";
+
 let comentarios = [];
 let historicoExclusao = [];
+let historicoComentarios = [];
+let erroHistorico = "";
+let selecionadosHistorico = new Set();
+let apagandoHistorico = false;
+let chaveContextoHistorico = "";
+
+const historicoPronto = carregarHistoricoComentarios();
 
 let totalRecebidos = 0;
 
@@ -46,6 +96,7 @@ let pausado = false;
 
 let youtubeAtivo = true;
 let facebookAtivo = true;
+let somenteNomes = false;
 
 let youtubeConectado = false;
 let facebookConectado = false;
@@ -53,9 +104,12 @@ let facebookConectado = false;
 let tamanhoFonte = 15;
 
 let proximoId = 1;
+let comentarioContextoId = null;
+let comentarioEmEdicaoId = null;
 
 // Páginas (abas) que já enviaram comentários, indexadas por tabId.
 let fontes = new Map();
+let modoFontes = "ativas";
 
 
 /* =====================================
@@ -63,6 +117,10 @@ let fontes = new Map();
 ===================================== */
 
 function plataformaAtiva(origem) {
+
+    if (origem === "manual" || origem === "whatsapp") {
+        return true;
+    }
 
     if (origem === "youtube") {
         return youtubeAtivo;
@@ -73,6 +131,20 @@ function plataformaAtiva(origem) {
     }
 
     return false;
+}
+
+function rotuloOrigemComentario(origem) {
+
+    switch (origem) {
+        case "youtube":
+            return "YouTube";
+        case "facebook":
+            return "Facebook";
+        case "whatsapp":
+            return "WhatsApp";
+        default:
+            return "Manual";
+    }
 }
 
 
@@ -202,6 +274,370 @@ function atualizarBotaoPausa() {
 
 
 /* =====================================
+   HISTÓRICO PERSISTENTE DE COMENTÁRIOS
+===================================== */
+
+function parteHistoricoValida(parte) {
+
+    if (!parte || typeof parte !== "object") return false;
+
+    if (parte.tipo === "texto") {
+        return typeof parte.valor === "string";
+    }
+
+    return (
+        (parte.tipo === "imagem" ||
+            parte.tipo === "gif" ||
+            parte.tipo === "video") &&
+        typeof parte.src === "string" &&
+        /^https:\/\//i.test(parte.src)
+    );
+}
+
+function normalizarHistorico(registros) {
+
+    if (!Array.isArray(registros)) return [];
+
+    return registros
+        .filter(registro => (
+            registro &&
+            typeof registro.idOriginal === "string" &&
+            (registro.origem === "youtube" ||
+                registro.origem === "facebook" ||
+                registro.origem === "manual" ||
+                registro.origem === "whatsapp") &&
+            typeof registro.nome === "string" &&
+            typeof registro.texto === "string" &&
+            typeof registro.recebidoEm === "number"
+        ))
+        .map(registro => {
+            const comentario = { ...registro };
+            delete comentario.nomeUsuario;
+
+            return {
+                ...comentario,
+                id: registro.idOriginal,
+                partes: Array.isArray(registro.partes)
+                    ? registro.partes.filter(parteHistoricoValida)
+                    : [],
+                horarioPlataforma:
+                    typeof registro.horarioPlataforma === "number"
+                        ? registro.horarioPlataforma
+                        : null,
+                podeExpandir: false,
+                expandindo: false,
+                lido: false
+            };
+        })
+        .sort((a, b) => a.recebidoEm - b.recebidoEm);
+}
+
+
+function carregarHistoricoComentarios() {
+
+    return chrome.storage.local.get(CHAVE_HISTORICO_COMENTARIOS)
+        .then(resultado => {
+            historicoComentarios = normalizarHistorico(
+                resultado[CHAVE_HISTORICO_COMENTARIOS]
+            );
+        })
+        .catch(erro => {
+            erroHistorico = "Não foi possível carregar o histórico.";
+            console.error("Erro ao carregar histórico de comentários:", erro);
+        });
+}
+
+
+function chaveHistorico(comentario) {
+
+    return JSON.stringify([comentario.origem, comentario.idOriginal]);
+}
+
+
+function fecharMenuContextoHistorico() {
+
+    menuContextoHistorico.hidden = true;
+    chaveContextoHistorico = "";
+}
+
+function atualizarOpcaoMenuContextoHistorico() {
+
+    const selecionado = selecionadosHistorico.has(chaveContextoHistorico);
+    selecionarComentarioContexto.textContent = selecionado
+        ? "Desmarcar seleção"
+        : "Selecionar para excluir";
+}
+
+
+function abrirMenuContextoHistorico(evento, chave) {
+
+    evento.preventDefault();
+
+    chaveContextoHistorico = chave;
+    atualizarOpcaoMenuContextoHistorico();
+    menuContextoHistorico.hidden = false;
+
+    const dimensoes = menuContextoHistorico.getBoundingClientRect();
+    const margem = 8;
+    const esquerda = Math.min(
+        evento.clientX,
+        window.innerWidth - dimensoes.width - margem
+    );
+    const topo = Math.min(
+        evento.clientY,
+        window.innerHeight - dimensoes.height - margem
+    );
+
+    menuContextoHistorico.style.left = Math.max(margem, esquerda) + "px";
+    menuContextoHistorico.style.top = Math.max(margem, topo) + "px";
+}
+
+
+function atualizarControlesHistorico() {
+
+    const quantidadeSelecionada = selecionadosHistorico.size;
+
+    quantidadeHistorico.textContent = historicoComentarios.length + (
+        historicoComentarios.length === 1
+            ? " comentário"
+            : " comentários"
+    );
+    botaoFontesHistorico.disabled = historicoComentarios.length === 0;
+    exportarComentariosHistorico.disabled =
+        historicoComentarios.length === 0;
+    apagarHistoricoBotao.disabled =
+        historicoComentarios.length === 0 || apagandoHistorico;
+    apagarHistoricoBotao.setAttribute(
+        "aria-label",
+        quantidadeSelecionada > 0
+            ? "Apagar comentários selecionados"
+            : "Apagar todo o histórico"
+    );
+
+    quantidadeSelecionadaHistorico.textContent =
+        quantidadeSelecionada > 0
+            ? quantidadeSelecionada + (
+                quantidadeSelecionada === 1
+                    ? " comentário selecionado"
+                    : " comentários selecionados"
+            )
+            : "";
+}
+
+
+function exportarHistoricoComoTexto() {
+
+    if (historicoComentarios.length === 0) return;
+
+    const comentariosOrdenados = [...historicoComentarios].sort(
+        (a, b) => a.recebidoEm - b.recebidoEm
+    );
+    const separador = "\r\n\r\n---\r\n\r\n";
+    const conteudo = "\uFEFFINTENÇÕES DE ORAÇÃO\r\n\r\n---\r\n\r\n" +
+        comentariosOrdenados
+            .map(comentario => (
+                "Nome: " + comentario.nome + "\r\n" + comentario.texto
+            ))
+            .join(separador) +
+        "\r\n\r\n---\r\n";
+    const agora = new Date();
+    const dataLocal = [
+        agora.getFullYear(),
+        String(agora.getMonth() + 1).padStart(2, "0"),
+        String(agora.getDate()).padStart(2, "0")
+    ].join("-");
+    const arquivo = new Blob(
+        [conteudo],
+        { type: "text/plain;charset=utf-8" }
+    );
+    const url = URL.createObjectURL(arquivo);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "intencoes-de-oracao-" + dataLocal + ".txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+
+function enviarExclusaoHistorico(comentariosParaExcluir, apagarTudo = false) {
+
+    return new Promise((resolve, reject) => {
+
+        chrome.runtime.sendMessage(
+            {
+                tipo: "APAGAR_HISTORICO_COMENTARIOS",
+                comentarios: comentariosParaExcluir,
+                apagarTudo
+            },
+            resposta => {
+
+                if (chrome.runtime.lastError) {
+                    reject(new Error(chrome.runtime.lastError.message));
+                    return;
+                }
+
+                if (!resposta || !resposta.ok) {
+                    reject(new Error(
+                        resposta && resposta.erro
+                            ? resposta.erro
+                            : "Não foi possível apagar os comentários."
+                    ));
+                    return;
+                }
+
+                resolve();
+            }
+        );
+    });
+}
+
+
+async function apagarHistoricoSelecionadoOuTudo() {
+
+    if (apagandoHistorico || historicoComentarios.length === 0) return;
+
+    const apagarTudo = selecionadosHistorico.size === 0;
+    const comentariosParaExcluir = apagarTudo
+        ? []
+        : historicoComentarios
+            .filter(comentario => (
+                selecionadosHistorico.has(chaveHistorico(comentario))
+            ))
+            .map(comentario => ({
+                origem: comentario.origem,
+                idOriginal: comentario.idOriginal
+            }));
+    const quantidade = apagarTudo
+        ? historicoComentarios.length
+        : comentariosParaExcluir.length;
+    const confirmacao = apagarTudo
+        ? "Apagar permanentemente todo o histórico (" +
+            quantidade + (quantidade === 1 ? " comentário)?" : " comentários)?")
+        : "Apagar permanentemente " + quantidade +
+            (quantidade === 1
+                ? " comentário selecionado?"
+                : " comentários selecionados?");
+
+    if (!window.confirm(confirmacao)) return;
+
+    apagandoHistorico = true;
+    mensagemHistorico.textContent = "";
+    atualizarControlesHistorico();
+
+    try {
+        await enviarExclusaoHistorico(comentariosParaExcluir, apagarTudo);
+        selecionadosHistorico.clear();
+        erroHistorico = "";
+    } catch (erro) {
+        erroHistorico = erro.message;
+        console.error("Erro ao apagar comentários do histórico:", erro);
+    } finally {
+        apagandoHistorico = false;
+        renderizarHistorico();
+    }
+}
+
+
+function renderizarHistorico() {
+
+    const rolagem = listaHistorico.scrollTop;
+
+    listaHistorico.innerHTML = "";
+
+    const chavesExistentes = new Set(
+        historicoComentarios.map(chaveHistorico)
+    );
+
+    selecionadosHistorico.forEach(chave => {
+        if (!chavesExistentes.has(chave)) {
+            selecionadosHistorico.delete(chave);
+        }
+    });
+
+    historicoComentarios.forEach(comentario => {
+
+        const chave = chaveHistorico(comentario);
+        const selecionado = selecionadosHistorico.has(chave);
+        const item = document.createElement("div");
+        item.className = "item-historico";
+        item.dataset.chave = chave;
+        item.classList.toggle("selecionado", selecionado);
+
+        const checkbox = document.createElement("input");
+        checkbox.className = "checkbox-historico";
+        checkbox.type = "checkbox";
+        checkbox.checked = selecionado;
+        checkbox.hidden = selecionadosHistorico.size === 0;
+        checkbox.setAttribute(
+            "aria-label",
+            "Selecionar comentário de " + comentario.nome
+        );
+
+        checkbox.addEventListener("change", () => {
+            const chave = chaveHistorico(comentario);
+
+            if (checkbox.checked) {
+                selecionadosHistorico.add(chave);
+            } else {
+                selecionadosHistorico.delete(chave);
+            }
+
+            renderizarHistorico();
+        });
+
+        item.addEventListener("contextmenu", evento => {
+            abrirMenuContextoHistorico(
+                evento,
+                chaveHistorico(comentario)
+            );
+        });
+
+        item.append(checkbox, criarCartao(comentario, true));
+        listaHistorico.appendChild(item);
+    });
+
+    mensagemHistorico.textContent = erroHistorico;
+    historicoVazio.hidden = historicoComentarios.length > 0;
+    atualizarControlesHistorico();
+    listaHistorico.scrollTop = rolagem;
+}
+
+
+async function abrirHistorico() {
+
+    await historicoPronto;
+    renderizarHistorico();
+    janelaHistorico.showModal();
+}
+
+
+chrome.storage.onChanged.addListener((alteracoes, area) => {
+
+    if (
+        area !== "local" ||
+        !alteracoes[CHAVE_HISTORICO_COMENTARIOS]
+    ) {
+        return;
+    }
+
+    historicoComentarios = normalizarHistorico(
+        alteracoes[CHAVE_HISTORICO_COMENTARIOS].newValue
+    );
+
+    if (janelaHistorico.open) {
+        renderizarHistorico();
+    }
+
+    if (janelaFontes.open && modoFontes === "historico") {
+        renderizarFontes();
+    }
+});
+
+
+/* =====================================
    SOLICITAR EXPANSÃO DO FACEBOOK
 ===================================== */
 
@@ -264,11 +700,15 @@ function solicitarExpansaoFacebook(id) {
    CRIAR CARTÃO DE COMENTÁRIO
 ===================================== */
 
-function criarCartao(comentario) {
+function criarCartao(comentario, somenteLeitura = false) {
 
     const cartao = document.createElement("article");
 
     cartao.className = "cartao-comentario";
+    if (comentario.origem === "manual" ||
+        comentario.origem === "whatsapp") {
+        cartao.classList.add("comentario-manual");
+    }
 
     cartao.dataset.id = comentario.id;
 
@@ -290,15 +730,12 @@ function criarCartao(comentario) {
 
     origem.className = "origem " + comentario.origem;
 
-    const nomePlataforma =
-        comentario.origem === "youtube"
-            ? "YouTube"
-            : "Facebook";
+    const nomePlataforma = rotuloOrigemComentario(comentario.origem);
 
     origem.title = nomePlataforma;
     origem.setAttribute("aria-label", nomePlataforma);
 
-    origem.appendChild(criarLogoPlataforma(comentario.origem));
+    origem.textContent = nomePlataforma;
 
 
     /* NOME */
@@ -311,49 +748,53 @@ function criarCartao(comentario) {
 
     nome.style.fontSize = tamanhoFonte + "px";
 
+    const identidade = document.createElement("div");
+    identidade.className = "identidade-comentario";
+    identidade.appendChild(nome);
 
-    /* ÁREA DOS BOTÕES */
+    let acoes;
 
-    const acoes = document.createElement("div");
+    if (!somenteLeitura) {
 
-    acoes.className = "acoes-comentario";
+        /* ÁREA DOS BOTÕES */
 
+        acoes = document.createElement("div");
+        acoes.className = "acoes-comentario";
 
-    /* BOTÃO DE EXCLUSÃO */
+        /* BOTÃO DE EXCLUSÃO */
 
-    const botaoExcluir = document.createElement("button");
+        const botaoExcluir = document.createElement("button");
 
-    botaoExcluir.className = "botao-remover";
-    botaoExcluir.type = "button";
-    botaoExcluir.title = "Excluir comentário";
-    botaoExcluir.setAttribute("aria-label", "Excluir comentário");
-    botaoExcluir.textContent = "×";
+        botaoExcluir.className = "botao-remover";
+        botaoExcluir.type = "button";
+        botaoExcluir.setAttribute("aria-label", "Excluir comentário");
+        botaoExcluir.textContent = "×";
 
-    botaoExcluir.addEventListener("click", () => {
-        excluirComentario(comentario.id);
-    });
+        botaoExcluir.addEventListener("click", () => {
+            excluirComentario(comentario.id);
+        });
 
+        /* BOTÃO DE MARCAR COMO LIDO */
 
-    /* BOTÃO DE MARCAR COMO LIDO */
+        const botaoLido = document.createElement("button");
 
-    const botaoLido = document.createElement("button");
+        botaoLido.className = "botao-lido";
+        botaoLido.type = "button";
 
-    botaoLido.className = "botao-lido";
-    botaoLido.type = "button";
+        const descricaoBotaoLido = comentario.lido
+            ? "Marcar como não lido"
+            : "Marcar como lido";
 
-    botaoLido.title = comentario.lido
-        ? "Marcar como não lido"
-        : "Marcar como lido";
+        botaoLido.setAttribute("aria-label", descricaoBotaoLido);
+        botaoLido.textContent = comentario.lido ? "✓" : "○";
+        botaoLido.classList.toggle("marcado", comentario.lido);
 
-    botaoLido.setAttribute("aria-label", botaoLido.title);
+        botaoLido.addEventListener("click", () => {
+            alternarLido(comentario.id);
+        });
 
-    botaoLido.textContent = comentario.lido ? "✓" : "○";
-
-    botaoLido.classList.toggle("marcado", comentario.lido);
-
-    botaoLido.addEventListener("click", () => {
-        alternarLido(comentario.id);
-    });
+        acoes.append(botaoExcluir, botaoLido);
+    }
 
 
     /* TEXTO DO COMENTÁRIO */
@@ -362,22 +803,37 @@ function criarCartao(comentario) {
 
     texto.className = "texto-comentario";
 
-    const temImagem = comentario.partes.some(p => p.tipo === "imagem");
+    const partesExibiveis = comentario.partes.filter(parteHistoricoValida);
 
-    if (temImagem) {
+    if (partesExibiveis.length > 0) {
 
-        comentario.partes.forEach(parte => {
+        partesExibiveis.forEach(parte => {
 
-            if (parte.tipo === "imagem") {
+            if (parte.tipo === "imagem" || parte.tipo === "gif") {
 
                 const imagem = document.createElement("img");
 
-                imagem.className = "emoji-comentario";
+                imagem.className = parte.tipo === "gif"
+                    ? "media-animada-comentario"
+                    : "emoji-comentario";
                 imagem.src = parte.src;
-                imagem.alt = parte.alt || "";
+                imagem.alt = parte.tipo === "gif" ? "" : parte.alt || "";
                 imagem.referrerPolicy = "no-referrer";
 
                 texto.appendChild(imagem);
+
+            } else if (parte.tipo === "video") {
+                const video = document.createElement("video");
+
+                video.className =
+                    "media-animada-comentario video-animado-comentario";
+                video.src = parte.src;
+                video.autoplay = true;
+                video.loop = true;
+                video.muted = true;
+                video.playsInline = true;
+                video.setAttribute("aria-label", "GIF animado");
+                texto.appendChild(video);
 
             } else {
 
@@ -395,18 +851,24 @@ function criarCartao(comentario) {
 
     /* MONTAGEM DO CABEÇALHO */
 
-    acoes.appendChild(botaoExcluir);
-    acoes.appendChild(botaoLido);
-
     cabecalho.appendChild(origem);
-    cabecalho.appendChild(nome);
-    cabecalho.appendChild(acoes);
+    cabecalho.appendChild(identidade);
+
+    if (acoes) {
+        cabecalho.appendChild(acoes);
+    }
 
 
     /* MONTAGEM DO CARTÃO */
 
     cartao.appendChild(cabecalho);
     cartao.appendChild(texto);
+
+    if (!somenteLeitura) {
+        cartao.addEventListener("contextmenu", evento => {
+            abrirMenuContextoComentario(evento, comentario.id);
+        });
+    }
 
     if (comentario.recebidoEm) {
 
@@ -445,7 +907,9 @@ function criarCartao(comentario) {
     /* BOTÃO VER MAIS DO FACEBOOK */
 
     if (
+        !somenteLeitura &&
         comentario.origem === "facebook" &&
+        !comentario.editadoManualmente &&
         comentario.podeExpandir
     ) {
 
@@ -533,11 +997,59 @@ function registrarFonte(dados, origem) {
     }
 }
 
+function coletarFontesHistorico() {
+
+    const fontesHistorico = new Map();
+
+    historicoComentarios.forEach(comentario => {
+        if (
+            comentario.origem !== "youtube" &&
+            comentario.origem !== "facebook"
+        ) {
+            return;
+        }
+
+        const url = typeof comentario.urlAba === "string"
+            ? comentario.urlAba.trim()
+            : "";
+        const chave = url || "sem-url:" + comentario.origem;
+        const fonte = fontesHistorico.get(chave) || {
+            origem: comentario.origem,
+            url,
+            titulo: "",
+            total: 0,
+            ultimoEm: 0
+        };
+
+        fonte.titulo = fonte.titulo || comentario.tituloAba || "";
+        fonte.total++;
+        fonte.ultimoEm = Math.max(
+            fonte.ultimoEm,
+            comentario.recebidoEm || 0
+        );
+        fontesHistorico.set(chave, fonte);
+    });
+
+    return fontesHistorico;
+}
+
 function renderizarFontes() {
 
     listaFontes.innerHTML = "";
 
-    fontes.forEach(fonte => {
+    const doHistorico = modoFontes === "historico";
+    const fontesExibidas = doHistorico
+        ? coletarFontesHistorico()
+        : fontes;
+
+    tituloJanelaFontes.textContent = doHistorico
+        ? "Lives no histórico"
+        : "Fontes dos comentários";
+    fontesVazia.textContent = doHistorico
+        ? "Nenhuma live registrada nos comentários do histórico."
+        : "Nenhuma página enviou comentários ainda.";
+
+    fontesExibidas.forEach(fonte => {
 
         const item = document.createElement("li");
         item.className = "item-fonte";
@@ -549,27 +1061,59 @@ function renderizarFontes() {
         dadosFonte.className = "dados-fonte";
 
         const titulo = document.createElement("strong");
-        titulo.textContent = fonte.titulo || "(sem título)";
+        titulo.textContent = fonte.titulo || (
+            doHistorico && !fonte.url
+                ? "Live sem fonte registrada"
+                : "(sem título)"
+        );
 
         const url = document.createElement("span");
         url.className = "url-fonte";
-        url.textContent = fonte.url || "(URL indisponível)";
+        url.textContent = fonte.url || (
+            doHistorico ? "URL não registrada" : "(URL indisponível)"
+        );
+        if (fonte.url) {
+            url.setAttribute("role", "link");
+            url.setAttribute("tabindex", "0");
+            url.title = "Abrir página da fonte";
+            const abrirUrlFonte = () => {
+                window.open(fonte.url, "_blank", "noopener,noreferrer");
+            };
+            url.addEventListener("click", abrirUrlFonte);
+            url.addEventListener("keydown", evento => {
+                if (evento.key === "Enter" || evento.key === " ") {
+                    evento.preventDefault();
+                    abrirUrlFonte();
+                }
+            });
+        }
 
         const detalhe = document.createElement("small");
-        detalhe.textContent =
-            fonte.total + (fonte.total === 1 ? " comentário" : " comentários") +
-            " · último em " + formatarDataHora(fonte.ultimoEm);
+        detalhe.textContent = fonte.total +
+            (fonte.total === 1 ? " comentário" : " comentários") +
+            (fonte.ultimoEm
+                ? " · último em " + formatarDataHora(fonte.ultimoEm)
+                : "");
 
         dadosFonte.append(titulo, url, detalhe);
         item.append(logo, dadosFonte);
         listaFontes.appendChild(item);
     });
 
-    fontesVazia.hidden = fontes.size > 0;
+    fontesVazia.hidden = fontesExibidas.size > 0;
 }
 
 function abrirFontes() {
 
+    modoFontes = "ativas";
+    renderizarFontes();
+
+    janelaFontes.showModal();
+}
+
+function abrirFontesHistorico() {
+
+    modoFontes = "historico";
     renderizarFontes();
 
     janelaFontes.showModal();
@@ -625,6 +1169,11 @@ function atualizarPainel() {
 
     // Reconstruir a lista zera a rolagem: guardamos para restaurar.
     const rolagem = listaComentarios.scrollTop;
+
+    listaComentarios.classList.toggle("somente-nomes", somenteNomes);
+    botaoSomenteNomes.classList.toggle("ativo", somenteNomes);
+    botaoSomenteNomes.classList.toggle("somente-nomes-ativo", somenteNomes);
+    botaoSomenteNomes.setAttribute("aria-pressed", String(somenteNomes));
 
     listaComentarios.innerHTML = "";
 
@@ -704,6 +1253,335 @@ function adicionarCartao(comentario) {
 }
 
 
+function fecharMenuContextoComentario() {
+
+    menuContextoComentario.hidden = true;
+    comentarioContextoId = null;
+}
+
+
+function abrirMenuContextoComentario(evento, id) {
+
+    evento.preventDefault();
+
+    comentarioContextoId = id;
+    const comentario = comentarios.find(item => item.id === id);
+    restaurarComentarioContexto.disabled = !(
+        comentario && comentario.conteudoOriginal
+    );
+    menuContextoComentario.hidden = false;
+
+    const dimensoes = menuContextoComentario.getBoundingClientRect();
+    const margem = 8;
+    const esquerda = Math.min(
+        evento.clientX,
+        window.innerWidth - dimensoes.width - margem
+    );
+    const topo = Math.min(
+        evento.clientY,
+        window.innerHeight - dimensoes.height - margem
+    );
+
+    menuContextoComentario.style.left = Math.max(margem, esquerda) + "px";
+    menuContextoComentario.style.top = Math.max(margem, topo) + "px";
+}
+
+
+function abrirEdicaoComentario(id) {
+
+    const comentario = comentarios.find(item => item.id === id);
+
+    if (!comentario) return;
+
+    fecharMenuContextoComentario();
+    comentarioEmEdicaoId = comentario.id;
+    erroEdicaoComentario.textContent = "";
+    edicaoUsuarioComentario.value = comentario.nome || "";
+    edicaoTextoComentario.value = comentario.texto || "";
+    edicaoOrigemComentario.textContent =
+        rotuloOrigemComentario(comentario.origem);
+    const horarioOriginal =
+        typeof comentario.horarioPlataforma === "number"
+            ? comentario.horarioPlataforma
+            : comentario.recebidoEm;
+    edicaoRecebidoComentario.textContent =
+        "Data original: " + formatarDataHora(
+            horarioOriginal,
+            comentario.horarioPlataforma === null
+        );
+    salvarEdicaoComentario.disabled = false;
+    janelaEdicaoComentario.showModal();
+    edicaoUsuarioComentario.focus();
+}
+
+
+function abrirCadastroComentarioManual() {
+
+    erroComentarioManual.textContent = "";
+    formComentarioManual.reset();
+    salvarComentarioManual.disabled = false;
+    janelaComentarioManual.showModal();
+    nomeComentarioManual.focus();
+}
+
+
+function salvarComentarioManualmente(evento) {
+
+    evento.preventDefault();
+
+    if (!formComentarioManual.reportValidity()) return;
+
+    const comentario = {
+        nome: nomeComentarioManual.value.trim(),
+        texto: textoComentarioManual.value.trim(),
+        origem: origemComentarioManual.value
+    };
+
+    if (!comentario.nome || !comentario.texto) {
+        erroComentarioManual.textContent =
+            "Preencha o nome e o comentário.";
+        return;
+    }
+
+    if (
+        comentario.origem !== "manual" &&
+        comentario.origem !== "whatsapp"
+    ) {
+        erroComentarioManual.textContent =
+            "Selecione uma origem válida.";
+        return;
+    }
+
+    salvarComentarioManual.disabled = true;
+    erroComentarioManual.textContent = "";
+
+    chrome.runtime.sendMessage(
+        {
+            tipo: "ADICIONAR_COMENTARIO_MANUAL",
+            comentario
+        },
+        resposta => {
+            if (chrome.runtime.lastError) {
+                erroComentarioManual.textContent =
+                    "Não foi possível salvar o comentário.";
+                console.error(
+                    "Erro ao adicionar comentário manual:",
+                    chrome.runtime.lastError.message
+                );
+                salvarComentarioManual.disabled = false;
+                return;
+            }
+
+            if (!resposta || !resposta.ok || !resposta.comentario) {
+                erroComentarioManual.textContent =
+                    resposta && resposta.erro
+                        ? resposta.erro
+                        : "Não foi possível salvar o comentário.";
+                salvarComentarioManual.disabled = false;
+                return;
+            }
+
+            receberComentario(resposta.comentario);
+            janelaComentarioManual.close();
+            formComentarioManual.reset();
+        }
+    );
+}
+
+
+function salvarAlteracoesComentario(evento) {
+
+    evento.preventDefault();
+
+    if (!formEdicaoComentario.reportValidity()) return;
+
+    const comentario = comentarios.find(
+        item => item.id === comentarioEmEdicaoId
+    );
+
+    if (!comentario) {
+        janelaEdicaoComentario.close();
+        return;
+    }
+
+    const dadosEditados = {
+        origem: comentario.origem,
+        idOriginal: comentario.idOriginal,
+        nome: edicaoUsuarioComentario.value.trim(),
+        texto: edicaoTextoComentario.value.trim(),
+        partes: comentario.partes
+    };
+
+    const temMidia = comentario.partes.some(parte => (
+        parte &&
+        ["imagem", "gif", "video"].includes(parte.tipo)
+    ));
+
+    if (!dadosEditados.nome || (!dadosEditados.texto && !temMidia)) {
+        erroEdicaoComentario.textContent =
+            "Preencha o nome e o texto, ou mantenha uma imagem do comentário.";
+        return;
+    }
+
+    salvarEdicaoComentario.disabled = true;
+    erroEdicaoComentario.textContent = "";
+
+    chrome.runtime.sendMessage(
+        {
+            tipo: "EDITAR_COMENTARIO_PAINEL",
+            comentario: dadosEditados
+        },
+        resposta => {
+
+            if (chrome.runtime.lastError) {
+                erroEdicaoComentario.textContent =
+                    "Não foi possível salvar as alterações.";
+                console.error(
+                    "Erro ao editar comentário:",
+                    chrome.runtime.lastError.message
+                );
+                salvarEdicaoComentario.disabled = false;
+                return;
+            }
+
+            if (!resposta || !resposta.ok) {
+                erroEdicaoComentario.textContent =
+                    resposta && resposta.erro
+                        ? resposta.erro
+                        : "Não foi possível salvar as alterações.";
+                salvarEdicaoComentario.disabled = false;
+                return;
+            }
+
+            comentario.nome = resposta.comentario.nome;
+            comentario.texto = resposta.comentario.texto;
+            comentario.partes = resposta.comentario.partes;
+            comentario.conteudoOriginal = resposta.comentario.conteudoOriginal;
+            comentario.editadoManualmente = true;
+            comentario.conteudoRestaurado = false;
+            comentario.expandindo = false;
+            comentario.podeExpandir = false;
+
+            atualizarPainel();
+            janelaEdicaoComentario.close();
+        }
+    );
+}
+
+
+function restaurarComentarioOriginalDaLista() {
+
+    const comentario = comentarios.find(
+        item => item.id === comentarioContextoId
+    );
+
+    fecharMenuContextoComentario();
+
+    if (!comentario || !comentario.conteudoOriginal) return;
+
+    chrome.runtime.sendMessage(
+        {
+            tipo: "RESTAURAR_COMENTARIO_ORIGINAL",
+            comentario: {
+                origem: comentario.origem,
+                idOriginal: comentario.idOriginal
+            }
+        },
+        resposta => {
+            if (chrome.runtime.lastError) {
+                console.error(
+                    "Erro ao restaurar comentário original:",
+                    chrome.runtime.lastError.message
+                );
+                window.alert("Não foi possível restaurar o comentário original.");
+                return;
+            }
+
+            if (!resposta || !resposta.ok || !resposta.comentario) {
+                console.error(
+                    resposta && resposta.erro
+                        ? resposta.erro
+                        : "Não foi possível restaurar o comentário original."
+                );
+                window.alert(
+                    resposta && resposta.erro
+                        ? resposta.erro
+                        : "Não foi possível restaurar o comentário original."
+                );
+                return;
+            }
+
+            comentario.nome = resposta.comentario.nome;
+            comentario.texto = resposta.comentario.texto;
+            comentario.partes = resposta.comentario.partes;
+            comentario.conteudoOriginal = null;
+            comentario.editadoManualmente = false;
+            comentario.conteudoRestaurado = true;
+            delete comentario.nomeUsuario;
+            atualizarPainel();
+        }
+    );
+}
+
+
+function excluirComentarioPermanentementeDaLista() {
+
+    const comentario = comentarios.find(
+        item => item.id === comentarioContextoId
+    );
+
+    if (!comentario) {
+        fecharMenuContextoComentario();
+        return;
+    }
+
+    fecharMenuContextoComentario();
+
+    if (!window.confirm(
+        "Excluir permanentemente este comentário? Esta ação não pode ser desfeita."
+    )) {
+        return;
+    }
+
+    chrome.runtime.sendMessage(
+        {
+            tipo: "EXCLUIR_COMENTARIO_PERMANENTEMENTE",
+            comentario: {
+                origem: comentario.origem,
+                idOriginal: comentario.idOriginal
+            }
+        },
+        resposta => {
+
+            if (chrome.runtime.lastError) {
+                console.error(
+                    "Erro ao excluir comentário permanentemente:",
+                    chrome.runtime.lastError.message
+                );
+                return;
+            }
+
+            if (!resposta || !resposta.ok) {
+                console.error(
+                    resposta && resposta.erro
+                        ? resposta.erro
+                        : "Não foi possível excluir o comentário."
+                );
+                return;
+            }
+
+            comentarios = comentarios.filter(
+                item => item.id !== comentario.id
+            );
+            historicoExclusao = historicoExclusao.filter(
+                item => item.comentario.id !== comentario.id
+            );
+            atualizarPainel();
+        }
+    );
+}
+
+
 /* =====================================
    RECEBER COMENTÁRIO NOVO
 ===================================== */
@@ -715,14 +1593,27 @@ function receberComentario(dados) {
     }
 
     const texto = dados.texto.trim();
+    const origem = dados.origem;
 
-    if (!texto) {
+    if (
+        origem !== "youtube" &&
+        origem !== "facebook" &&
+        origem !== "manual" &&
+        origem !== "whatsapp"
+    ) {
         return;
     }
 
-    const origem = dados.origem;
-
-    if (origem !== "youtube" && origem !== "facebook") {
+    const partes = Array.isArray(dados.partes) ? dados.partes : [];
+    if (
+        !texto &&
+        !partes.some(parte => (
+            parte &&
+            (parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video")
+        ))
+    ) {
         return;
     }
 
@@ -730,7 +1621,28 @@ function receberComentario(dados) {
 
     registrarFonte(dados, origem);
 
-    if (pausado) {
+    const comentarioRecebido = {
+        idOriginal: String(
+            dados.idOriginal ||
+            dados.id ||
+            origem + ":sem-id:" + Date.now() + ":" + proximoId
+        ),
+        nome: dados.nome || "Usuário",
+        texto,
+        partes,
+        origem,
+        recebidoEm:
+            typeof dados.recebidoEm === "number"
+                ? dados.recebidoEm
+                : Date.now(),
+        editadoManualmente: Boolean(dados.editadoManualmente),
+        conteudoOriginal: dados.conteudoOriginal || null,
+        conteudoRestaurado: Boolean(dados.conteudoRestaurado),
+        horarioPlataforma:
+            typeof dados.horario === "number" ? dados.horario : null
+    };
+
+    if (pausado && origem !== "manual" && origem !== "whatsapp") {
         atualizarContadores();
         return;
     }
@@ -745,30 +1657,13 @@ function receberComentario(dados) {
 
         id: proximoId++,
 
-        // Identificador original preservado.
-        idOriginal: dados.idOriginal || dados.id || "",
+        ...comentarioRecebido,
 
         idFacebook: dados.idFacebook || "",
 
         tabId: dados.tabId,
 
         frameId: dados.frameId,
-
-        nome: dados.nome || "Usuário",
-
-        texto: texto,
-
-        // Texto e imagens (emojis personalizados), quando houver.
-        partes: Array.isArray(dados.partes) ? dados.partes : [],
-
-        origem: origem,
-
-        // Momento em que o painel recebeu o comentário (fallback).
-        recebidoEm: Date.now(),
-
-        // Horário lido da própria plataforma, quando disponível.
-        horarioPlataforma:
-            typeof dados.horario === "number" ? dados.horario : null,
 
         podeExpandir: Boolean(dados.podeExpandir),
 
@@ -795,6 +1690,16 @@ function atualizarComentarioFacebook(dados) {
 
     if (typeof dados.texto !== "string") return;
 
+    const textoNovo = dados.texto.trim();
+    const partesNovas = Array.isArray(dados.partes) ? dados.partes : [];
+    if (
+        !textoNovo &&
+        !partesNovas.some(parte => (
+            parte &&
+            ["imagem", "gif", "video"].includes(parte.tipo)
+        ))
+    ) return;
+
     const comentario = comentarios.find(item => {
 
         return (
@@ -806,12 +1711,17 @@ function atualizarComentarioFacebook(dados) {
 
     if (!comentario) return;
 
-    const textoNovo = dados.texto.trim();
-
-    if (!textoNovo) return;
+    if (comentario.editadoManualmente || comentario.conteudoRestaurado) {
+        if (comentario.expandindo) {
+            comentario.expandindo = false;
+            atualizarPainel();
+        }
+        return;
+    }
 
     // Atualiza o mesmo cartão, sem criar outro.
     comentario.texto = textoNovo;
+    comentario.partes = partesNovas;
 
     if (dados.nome) {
         comentario.nome = dados.nome;
@@ -1012,6 +1922,11 @@ botaoYoutube.addEventListener("click", alternarYoutube);
 
 botaoFacebook.addEventListener("click", alternarFacebook);
 
+botaoSomenteNomes.addEventListener("click", () => {
+    somenteNomes = !somenteNomes;
+    atualizarPainel();
+});
+
 diminuirFonte.addEventListener("click", diminuirTamanhoFonte);
 
 aumentarFonte.addEventListener("click", aumentarTamanhoFonte);
@@ -1027,12 +1942,152 @@ janelaFontes.addEventListener("click", (evento) => {
     if (evento.target === janelaFontes) janelaFontes.close();
 });
 
+botaoHistorico.addEventListener("click", abrirHistorico);
+
+botaoFontesHistorico.addEventListener("click", abrirFontesHistorico);
+
+adicionarComentarioManual.addEventListener(
+    "click",
+    abrirCadastroComentarioManual
+);
+
+formComentarioManual.addEventListener(
+    "submit",
+    salvarComentarioManualmente
+);
+
+cancelarComentarioManual.addEventListener("click", () => {
+    janelaComentarioManual.close();
+});
+
+fecharComentarioManual.addEventListener("click", () => {
+    janelaComentarioManual.close();
+});
+
+janelaComentarioManual.addEventListener("click", evento => {
+    if (evento.target === janelaComentarioManual) {
+        janelaComentarioManual.close();
+    }
+});
+
+janelaComentarioManual.addEventListener("close", () => {
+    erroComentarioManual.textContent = "";
+    salvarComentarioManual.disabled = false;
+});
+
+editarComentarioContexto.addEventListener("click", () => {
+    const id = comentarioContextoId;
+    fecharMenuContextoComentario();
+    abrirEdicaoComentario(id);
+});
+
+restaurarComentarioContexto.addEventListener(
+    "click",
+    restaurarComentarioOriginalDaLista
+);
+
+apagarComentarioContexto.addEventListener(
+    "click",
+    excluirComentarioPermanentementeDaLista
+);
+
+document.addEventListener("click", evento => {
+    if (!menuContextoComentario.contains(evento.target)) {
+        fecharMenuContextoComentario();
+    }
+});
+
+document.addEventListener("keydown", evento => {
+    if (evento.key === "Escape") {
+        fecharMenuContextoComentario();
+    }
+});
+
+formEdicaoComentario.addEventListener(
+    "submit",
+    salvarAlteracoesComentario
+);
+
+cancelarEdicaoComentario.addEventListener("click", () => {
+    janelaEdicaoComentario.close();
+});
+
+fecharEdicaoComentario.addEventListener("click", () => {
+    janelaEdicaoComentario.close();
+});
+
+janelaEdicaoComentario.addEventListener("click", evento => {
+    if (evento.target === janelaEdicaoComentario) {
+        janelaEdicaoComentario.close();
+    }
+});
+
+janelaEdicaoComentario.addEventListener("close", () => {
+    comentarioEmEdicaoId = null;
+});
+
+fecharHistorico.addEventListener("click", () => janelaHistorico.close());
+
+janelaHistorico.addEventListener("close", fecharMenuContextoHistorico);
+
+janelaHistorico.addEventListener("click", (evento) => {
+    if (evento.target === janelaHistorico) {
+        janelaHistorico.close();
+        return;
+    }
+
+    if (!menuContextoHistorico.contains(evento.target)) {
+        fecharMenuContextoHistorico();
+    }
+});
+
+selecionarComentarioContexto.addEventListener("click", () => {
+
+    const chave = chaveContextoHistorico;
+    fecharMenuContextoHistorico();
+
+    if (!chave) return;
+
+    if (selecionadosHistorico.has(chave)) {
+        selecionadosHistorico.delete(chave);
+    } else {
+        selecionadosHistorico.add(chave);
+    }
+
+    renderizarHistorico();
+});
+
+document.addEventListener("keydown", evento => {
+    if (evento.key === "Escape") {
+        fecharMenuContextoHistorico();
+    }
+});
+
+apagarHistoricoBotao.addEventListener(
+    "click",
+    apagarHistoricoSelecionadoOuTudo
+);
+
+exportarComentariosHistorico.addEventListener(
+    "click",
+    exportarHistoricoComoTexto
+);
+
 botaoDesfazer.addEventListener("click", desfazerExclusao);
 
 
 /* =====================================
    INICIALIZAÇÃO
 ===================================== */
+
+historicoPronto.then(() => {
+    historicoComentarios
+        .filter(comentario => (
+            comentario.origem === "manual" ||
+            comentario.origem === "whatsapp"
+        ))
+        .forEach(receberComentario);
+});
 
 atualizarPainel();
 

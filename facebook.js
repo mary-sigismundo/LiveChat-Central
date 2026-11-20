@@ -185,6 +185,93 @@ function extrairTextoComEmojis(elemento) {
         .trim();
 }
 
+function identificarGifAnimadoFacebook(imagem) {
+    const origem = imagem.currentSrc || imagem.getAttribute("src") || "";
+    const descricao = [
+        origem,
+        imagem.getAttribute("alt") || "",
+        imagem.getAttribute("aria-label") || "",
+        imagem.getAttribute("data-testid") || ""
+    ].join(" ");
+
+    return /(?:\.gif(?:[?#]|$)|giphy|tenor|animated|\bgif\b)/i.test(
+        descricao
+    );
+}
+
+function extrairPartesComMedia(elemento) {
+    const copia = elemento.cloneNode(true);
+    copia.querySelectorAll("svg, button, [role='button']").forEach(item => {
+        item.remove();
+    });
+
+    const partes = [];
+    const adicionarTexto = valor => {
+        if (!valor) return;
+        const ultima = partes[partes.length - 1];
+        if (ultima && ultima.tipo === "texto") {
+            ultima.valor += valor;
+        } else {
+            partes.push({ tipo: "texto", valor });
+        }
+    };
+    const walker = document.createTreeWalker(
+        copia,
+        NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+    );
+
+    while (walker.nextNode()) {
+        const no = walker.currentNode;
+
+        if (no.nodeType === Node.TEXT_NODE) {
+            adicionarTexto(no.nodeValue);
+            continue;
+        }
+
+        if (no.tagName === "VIDEO") {
+            const fonte = no.querySelector("source");
+            const src = no.currentSrc ||
+                no.getAttribute("src") ||
+                (fonte && (fonte.currentSrc || fonte.getAttribute("src"))) ||
+                "";
+
+            if (/^https:\/\//i.test(src)) {
+                partes.push({ tipo: "video", src });
+            }
+            continue;
+        }
+
+        if (no.tagName !== "IMG") continue;
+
+        const src = no.currentSrc || no.getAttribute("src") || "";
+        const alt = (
+            no.getAttribute("alt") ||
+            no.getAttribute("aria-label") ||
+            ""
+        ).trim();
+
+        if (/^https:\/\//i.test(src)) {
+            partes.push({
+                tipo: identificarGifAnimadoFacebook(no) ? "gif" : "imagem",
+                src,
+                alt: identificarGifAnimadoFacebook(no) ? "" : alt
+            });
+        } else if (alt && !identificarGifAnimadoFacebook(no)) {
+            adicionarTexto(alt);
+        }
+    }
+
+    partes.forEach(parte => {
+        if (parte.tipo === "texto") {
+            parte.valor = parte.valor.replace(/\s+/g, " ");
+        }
+    });
+
+    return partes.filter(parte => (
+        parte.tipo !== "texto" || parte.valor.trim()
+    ));
+}
+
 function identificarNome(comentario) {
     const links = comentario.querySelectorAll(
         'a[role="link"]:not([aria-hidden="true"])'
@@ -231,7 +318,8 @@ function identificarBotaoVerMais(comentario) {
     return null;
 }
 
-function identificarTexto(comentario) {
+function identificarConteudo(comentario) {
+    let textoEncontrado = "";
     const elementos = comentario.querySelectorAll(
         'span[lang][dir="auto"]'
     );
@@ -240,10 +328,30 @@ function identificarTexto(comentario) {
         if (elemento.closest('a[role="link"]')) continue;
         if (elemento.closest('[role="button"]')) continue;
 
-        const texto = extrairTextoComEmojis(elemento);
+        const partes = extrairPartesComMedia(elemento);
+        const texto = partes
+            .filter(parte => parte.tipo === "texto")
+            .map(parte => parte.valor)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
 
-        if (texto && texto.length < 10000) {
-            return texto;
+        if (
+            texto ||
+            partes.some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ))
+        ) {
+            const temMedia = partes.some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ));
+
+            if (temMedia) return { texto, partes };
+            if (texto && !textoEncontrado) textoEncontrado = texto;
         }
     }
 
@@ -255,14 +363,68 @@ function identificarTexto(comentario) {
         if (elemento.closest('a[role="link"]')) continue;
         if (elemento.closest('[role="button"]')) continue;
 
-        const texto = extrairTextoComEmojis(elemento);
+        const partes = extrairPartesComMedia(elemento);
+        const texto = partes
+            .filter(parte => parte.tipo === "texto")
+            .map(parte => parte.valor)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
 
-        if (texto && texto.length < 10000) {
-            return texto;
+        if (
+            texto ||
+            partes.some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ))
+        ) {
+            const temMedia = partes.some(parte => (
+                parte.tipo === "imagem" ||
+                parte.tipo === "gif" ||
+                parte.tipo === "video"
+            ));
+
+            if (temMedia) {
+                return {
+                    texto: texto || textoEncontrado,
+                    partes
+                };
+            }
+            if (texto && !textoEncontrado) textoEncontrado = texto;
         }
     }
 
-    return "";
+    const partesMedia = [];
+    comentario.querySelectorAll("img, video").forEach(media => {
+        if (media.tagName === "IMG") {
+            const src = media.currentSrc || media.getAttribute("src") || "";
+            if (
+                /^https:\/\//i.test(src) &&
+                identificarGifAnimadoFacebook(media)
+            ) {
+                partesMedia.push({ tipo: "gif", src, alt: "" });
+            }
+            return;
+        }
+
+        const fonte = media.querySelector("source");
+        const src = media.currentSrc ||
+            media.getAttribute("src") ||
+            (fonte && (fonte.currentSrc || fonte.getAttribute("src"))) ||
+            "";
+        if (/^https:\/\//i.test(src)) {
+            partesMedia.push({ tipo: "video", src });
+        }
+    });
+
+    if (partesMedia.length > 0) {
+        return { texto: textoEncontrado, partes: partesMedia };
+    }
+
+    return { texto: textoEncontrado, partes: textoEncontrado
+        ? [{ tipo: "texto", valor: textoEncontrado }]
+        : [] };
 }
 
 function identificarId(comentario) {
@@ -350,19 +512,25 @@ function obterDados(elemento) {
     // Assim percebemos quando o Facebook expande o comentário.
 
     const nome = identificarNome(elemento);
-    const texto = identificarTexto(elemento);
+    const conteudo = identificarConteudo(elemento);
 
     const botaoVerMais = identificarBotaoVerMais(elemento);
 
     if (!nome) estatisticas.semNome++;
-    if (!texto) estatisticas.semTexto++;
+    if (!conteudo.texto && conteudo.partes.length === 0) {
+        estatisticas.semTexto++;
+    }
 
-    if (!nome || !texto) return null;
+    if (
+        !nome ||
+        (!conteudo.texto && conteudo.partes.length === 0)
+    ) return null;
 
     const dados = {
         rotulo,
         nome,
-        texto,
+        texto: conteudo.texto,
+        partes: conteudo.partes,
         idReal: identificarId(elemento),
         horario: lerHorario(elemento, rotulo),
         podeExpandir: Boolean(botaoVerMais)
@@ -388,6 +556,7 @@ function atualizarComentarioNoPainel(id, dados) {
                     idFacebook: dados.idReal || "",
                     nome: dados.nome,
                     texto: dados.texto,
+                    partes: dados.partes,
                     podeExpandir: dados.podeExpandir
                 }
             },
@@ -440,6 +609,7 @@ function enviarComentario(item) {
                     idFacebook: dados.idReal || "",
                     nome: dados.nome,
                     texto: dados.texto,
+                    partes: dados.partes,
                     horario: dados.horario,
                     podeExpandir: dados.podeExpandir,
                     origem: "facebook"
