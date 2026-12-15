@@ -16,18 +16,25 @@ const comentariosExibidos = document.getElementById("comentariosExibidos");
 
 const botaoYoutube = document.getElementById("botaoYoutube");
 const botaoFacebook = document.getElementById("botaoFacebook");
+const botaoManuais = document.getElementById("botaoManuais");
 const botaoSomenteNomes = document.getElementById("botaoSomenteNomes");
+const botaoModoNoturno = document.getElementById("botaoModoNoturno");
+const logoCabecalho = document.querySelector(".logo-cabecalho");
+const logoCabecalhoModoClaro = logoCabecalho.getAttribute("src");
+const botaoAjuda = document.getElementById("botaoAjuda");
+const janelaAjuda = document.getElementById("janelaAjuda");
+const fecharAjuda = document.getElementById("fecharAjuda");
 
 const indicadorYoutube = document.getElementById("indicadorYoutube");
 const indicadorFacebook = document.getElementById("indicadorFacebook");
+const indicadorManuais = document.getElementById("indicadorManuais");
 
 const diminuirFonte = document.getElementById("diminuirFonte");
 const aumentarFonte = document.getElementById("aumentarFonte");
 
-const botaoPausa = document.getElementById("botaoPausa");
 const botaoDesfazer = document.getElementById("botaoDesfazer");
-
 const botaoFontes = document.getElementById("botaoFontes");
+
 const janelaFontes = document.getElementById("janelaFontes");
 const tituloJanelaFontes = janelaFontes.querySelector("h2");
 const fecharFontes = document.getElementById("fecharFontes");
@@ -79,6 +86,7 @@ const selecionarComentarioContexto = document.getElementById("selecionarComentar
 ===================================== */
 
 const CHAVE_HISTORICO_COMENTARIOS = "livechat_historico_comentarios";
+const CHAVE_TEMA_NOTURNO = "livechat_tema_noturno";
 
 let comentarios = [];
 let historicoExclusao = [];
@@ -92,10 +100,9 @@ const historicoPronto = carregarHistoricoComentarios();
 
 let totalRecebidos = 0;
 
-let pausado = false;
-
 let youtubeAtivo = true;
 let facebookAtivo = true;
+let manuaisAtivo = true;
 let somenteNomes = false;
 
 let youtubeConectado = false;
@@ -119,7 +126,7 @@ let modoFontes = "ativas";
 function plataformaAtiva(origem) {
 
     if (origem === "manual" || origem === "whatsapp") {
-        return true;
+        return manuaisAtivo;
     }
 
     if (origem === "youtube") {
@@ -131,6 +138,36 @@ function plataformaAtiva(origem) {
     }
 
     return false;
+}
+
+
+function chaveNomeUnico(nome) {
+
+    const nomeNormalizado = typeof nome === "string"
+        ? nome.trim().replace(/\s+/g, " ")
+        : "";
+
+    if (!nomeNormalizado) return "usuario";
+
+    return nomeNormalizado
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR");
+}
+
+
+function filtrarComentariosVisiveis(comentariosVisiveis) {
+
+    if (!somenteNomes) return comentariosVisiveis;
+
+    const nomesExibidos = new Set();
+
+    return comentariosVisiveis.filter(comentario => {
+        const chave = chaveNomeUnico(comentario.nome);
+        if (nomesExibidos.has(chave)) return false;
+        nomesExibidos.add(chave);
+        return true;
+    });
 }
 
 function rotuloOrigemComentario(origem) {
@@ -194,6 +231,13 @@ function atualizarIndicadores() {
         facebookConectado,
         facebookAtivo
     );
+
+    atualizarIndicador(
+        indicadorManuais,
+        botaoManuais,
+        true,
+        manuaisAtivo
+    );
 }
 
 
@@ -240,11 +284,12 @@ function solicitarEstadoPlataformas() {
 
 function atualizarContadores() {
 
-    const quantidadeExibida = comentarios.filter(comentario => {
+    const comentariosAtivos = comentarios.filter(comentario => {
 
         return plataformaAtiva(comentario.origem);
 
-    }).length;
+    });
+    const quantidadeExibida = filtrarComentariosVisiveis(comentariosAtivos).length;
 
     comentariosRecebidos.textContent = totalRecebidos;
     comentariosExibidos.textContent = quantidadeExibida;
@@ -258,18 +303,6 @@ function atualizarContadores() {
 function atualizarDesfazer() {
 
     botaoDesfazer.hidden = historicoExclusao.length === 0;
-}
-
-
-/* =====================================
-   ATUALIZAR BOTÃO DE PAUSA
-===================================== */
-
-function atualizarBotaoPausa() {
-
-    botaoPausa.textContent = pausado ? "Continuar" : "Pausar";
-
-    botaoPausa.classList.toggle("pausado", pausado);
 }
 
 
@@ -432,14 +465,14 @@ function exportarHistoricoComoTexto() {
     const comentariosOrdenados = [...historicoComentarios].sort(
         (a, b) => a.recebidoEm - b.recebidoEm
     );
-    const separador = "\r\n\r\n---\r\n\r\n";
-    const conteudo = "\uFEFFINTENÇÕES DE ORAÇÃO\r\n\r\n---\r\n\r\n" +
+    const separador = "\r\n---\r\n";
+    const conteudo = "\uFEFFINTENÇÕES DE ORAÇÃO\r\n---\r\n" +
         comentariosOrdenados
             .map(comentario => (
                 "Nome: " + comentario.nome + "\r\n" + comentario.texto
             ))
             .join(separador) +
-        "\r\n\r\n---\r\n";
+        "\r\n---\r\n";
     const agora = new Date();
     const dataLocal = [
         agora.getFullYear(),
@@ -529,8 +562,31 @@ async function apagarHistoricoSelecionadoOuTudo() {
 
     try {
         await enviarExclusaoHistorico(comentariosParaExcluir, apagarTudo);
+        if (apagarTudo) {
+            comentarios = [];
+            totalRecebidos = 0;
+            historicoExclusao = [];
+        } else {
+            const chavesExcluidas = new Set(
+                comentariosParaExcluir.map(comentario =>
+                    JSON.stringify([comentario.origem, comentario.idOriginal])
+                )
+            );
+            const removidos = comentarios.filter(comentario =>
+                chavesExcluidas.has(
+                    JSON.stringify([comentario.origem, comentario.idOriginal])
+                )
+            ).length;
+            comentarios = comentarios.filter(comentario =>
+                !chavesExcluidas.has(
+                    JSON.stringify([comentario.origem, comentario.idOriginal])
+                )
+            );
+            totalRecebidos = Math.max(0, totalRecebidos - removidos);
+        }
         selecionadosHistorico.clear();
         erroHistorico = "";
+        atualizarPainel();
     } catch (erro) {
         erroHistorico = erro.message;
         console.error("Erro ao apagar comentários do histórico:", erro);
@@ -557,7 +613,9 @@ function renderizarHistorico() {
         }
     });
 
-    historicoComentarios.forEach(comentario => {
+    [...historicoComentarios]
+        .sort((a, b) => a.recebidoEm - b.recebidoEm)
+        .forEach(comentario => {
 
         const chave = chaveHistorico(comentario);
         const selecionado = selecionadosHistorico.has(chave);
@@ -726,16 +784,27 @@ function criarCartao(comentario, somenteLeitura = false) {
 
     /* PLATAFORMA */
 
-    const origem = document.createElement("span");
+    const urlOrigem = typeof comentario.urlAba === "string"
+        ? comentario.urlAba.trim()
+        : "";
+    const origem = urlOrigem &&
+        /^https?:\/\//i.test(urlOrigem)
+        ? document.createElement("a")
+        : document.createElement("span");
 
     origem.className = "origem " + comentario.origem;
 
     const nomePlataforma = rotuloOrigemComentario(comentario.origem);
 
-    origem.title = nomePlataforma;
     origem.setAttribute("aria-label", nomePlataforma);
 
     origem.textContent = nomePlataforma;
+
+    if (origem.tagName === "A") {
+        origem.href = urlOrigem;
+        origem.target = "_blank";
+        origem.rel = "noopener noreferrer";
+    }
 
 
     /* NOME */
@@ -875,30 +944,19 @@ function criarCartao(comentario, somenteLeitura = false) {
         const horario = document.createElement("time");
 
         horario.className = "horario-comentario";
+        const timestamp = comentario.horarioPlataforma !== null
+            ? comentario.horarioPlataforma
+            : comentario.recebidoEm;
+        const aproximado = comentario.origem === "facebook";
 
-        if (comentario.horarioPlataforma !== null) {
-
-            const aproximado = comentario.origem === "facebook";
-
-            horario.dateTime =
-                new Date(comentario.horarioPlataforma).toISOString();
-
-            horario.textContent =
-                (aproximado ? "≈ " : "") +
-                formatarDataHora(comentario.horarioPlataforma, false);
-
-            horario.title = aproximado
-                ? "Horário aproximado, calculado a partir do tempo relativo do Facebook"
-                : "Horário exibido pelo YouTube";
-
-        } else {
-
-            horario.dateTime = new Date(comentario.recebidoEm).toISOString();
-
-            horario.textContent = formatarDataHora(comentario.recebidoEm);
-
-            horario.title = "Horário em que o painel recebeu o comentário";
-        }
+        horario.dateTime = new Date(timestamp).toISOString();
+        horario.textContent =
+            (aproximado ? "≈ " : "") +
+            "Data: " + formatarData(timestamp) +
+            " · Horário: " + formatarHora(
+                timestamp,
+                comentario.horarioPlataforma === null
+            );
 
         cartao.appendChild(horario);
     }
@@ -947,12 +1005,17 @@ const LOGOS_PLATAFORMAS = {
     facebook: {
                 caminho:
             "M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"
+    },
+    manual: {
+        caminho:
+            "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.04a1 1 0 0 0 0-1.41l-2.51-2.51a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
     }
 };
 
 function criarLogoPlataforma(origem) {
 
-    const logo = LOGOS_PLATAFORMAS[origem];
+    const logo = LOGOS_PLATAFORMAS[origem] ||
+        LOGOS_PLATAFORMAS.manual;
 
     const ns = "http://www.w3.org/2000/svg";
 
@@ -978,6 +1041,25 @@ function criarLogoPlataforma(origem) {
 
 function registrarFonte(dados, origem) {
 
+    if (origem === "manual" || origem === "whatsapp") {
+        const chaveManual = "manuais";
+        const fonte = fontes.get(chaveManual) || {
+            origem: "manual",
+            titulo: "Comentários Manuais",
+            url: "",
+            total: 0,
+            ultimoEm: 0
+        };
+        fonte.total++;
+        fonte.ultimoEm = Date.now();
+        fontes.set(chaveManual, fonte);
+
+        if (janelaFontes.open) {
+            renderizarFontes();
+        }
+        return;
+    }
+
     if (typeof dados.tabId !== "number") return;
 
     const fonte = fontes.get(dados.tabId) || {
@@ -1000,8 +1082,44 @@ function registrarFonte(dados, origem) {
 function coletarFontesHistorico() {
 
     const fontesHistorico = new Map();
+    const comentariosPorChave = new Map();
 
-    historicoComentarios.forEach(comentario => {
+    [...historicoComentarios, ...comentarios].forEach(comentario => {
+        if (
+            comentario &&
+            typeof comentario.idOriginal === "string"
+        ) {
+            comentariosPorChave.set(
+                JSON.stringify([comentario.origem, comentario.idOriginal]),
+                comentario
+            );
+        }
+    });
+
+    const comentariosHistoricos = Array.from(comentariosPorChave.values());
+
+    comentariosHistoricos.forEach(comentario => {
+        if (
+            comentario.origem === "manual" ||
+            comentario.origem === "whatsapp"
+        ) {
+            const chave = "manuais";
+            const fonte = fontesHistorico.get(chave) || {
+                origem: "manual",
+                url: "",
+                titulo: "Comentários Manuais",
+                total: 0,
+                ultimoEm: 0
+            };
+            fonte.total++;
+            fonte.ultimoEm = Math.max(
+                fonte.ultimoEm,
+                comentario.recebidoEm || 0
+            );
+            fontesHistorico.set(chave, fonte);
+            return;
+        }
+
         if (
             comentario.origem !== "youtube" &&
             comentario.origem !== "facebook"
@@ -1043,10 +1161,10 @@ function renderizarFontes() {
         : fontes;
 
     tituloJanelaFontes.textContent = doHistorico
-        ? "Lives no histórico"
+        ? "Fontes no histórico"
         : "Fontes dos comentários";
     fontesVazia.textContent = doHistorico
-        ? "Nenhuma live registrada nos comentários do histórico."
+        ? "Nenhuma fonte registrada nos comentários do histórico."
         : "Nenhuma página enviou comentários ainda.";
 
     fontesExibidas.forEach(fonte => {
@@ -1063,19 +1181,22 @@ function renderizarFontes() {
         const titulo = document.createElement("strong");
         titulo.textContent = fonte.titulo || (
             doHistorico && !fonte.url
-                ? "Live sem fonte registrada"
+                ? "Fonte sem identificação"
                 : "(sem título)"
         );
 
         const url = document.createElement("span");
         url.className = "url-fonte";
         url.textContent = fonte.url || (
-            doHistorico ? "URL não registrada" : "(URL indisponível)"
+            fonte.origem === "manual"
+                ? "Criado manualmente na extensão"
+                : doHistorico
+                    ? "URL não registrada"
+                    : "(URL indisponível)"
         );
         if (fonte.url) {
             url.setAttribute("role", "link");
             url.setAttribute("tabindex", "0");
-            url.title = "Abrir página da fonte";
             const abrirUrlFonte = () => {
                 window.open(fonte.url, "_blank", "noopener,noreferrer");
             };
@@ -1140,6 +1261,25 @@ function formatarDataHora(timestamp, comSegundos = true) {
 }
 
 
+function formatarData(timestamp) {
+    return new Date(timestamp).toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+    });
+}
+
+
+function formatarHora(timestamp, comSegundos = true) {
+    const opcoes = {
+        hour: "2-digit",
+        minute: "2-digit"
+    };
+    if (comSegundos) opcoes.second = "2-digit";
+    return new Date(timestamp).toLocaleTimeString("pt-BR", opcoes);
+}
+
+
 /* =====================================
    COLUNAS INDEPENDENTES
    Cada cartão vai para a coluna mais baixa,
@@ -1180,11 +1320,11 @@ function atualizarPainel() {
     const colunas = criarColunas();
     const alturas = [0, 0];
 
-    const comentariosVisiveis = comentarios.filter(comentario => {
+    const comentariosVisiveis = filtrarComentariosVisiveis(comentarios.filter(comentario => {
 
         return plataformaAtiva(comentario.origem);
 
-    });
+    }));
 
     comentariosVisiveis.forEach(comentario => {
 
@@ -1203,23 +1343,13 @@ function atualizarPainel() {
 
     mensagemVazia.hidden = comentariosVisiveis.length > 0;
 
-    if (pausado && comentariosVisiveis.length === 0) {
-
-        mensagemVazia.textContent = "Recebimento pausado.";
-
-    } else {
-
-        mensagemVazia.textContent = "Aguardando novos comentários...";
-
-    }
-
+    mensagemVazia.textContent = "Aguardando novos comentários...";
 
     listaComentarios.scrollTop = rolagem;
 
     atualizarContadores();
     atualizarIndicadores();
     atualizarDesfazer();
-    atualizarBotaoPausa();
 }
 
 
@@ -1576,6 +1706,9 @@ function excluirComentarioPermanentementeDaLista() {
             historicoExclusao = historicoExclusao.filter(
                 item => item.comentario.id !== comentario.id
             );
+            if (totalRecebidos > 0) {
+                totalRecebidos--;
+            }
             atualizarPainel();
         }
     );
@@ -1642,11 +1775,6 @@ function receberComentario(dados) {
             typeof dados.horario === "number" ? dados.horario : null
     };
 
-    if (pausado && origem !== "manual" && origem !== "whatsapp") {
-        atualizarContadores();
-        return;
-    }
-
     if (!plataformaAtiva(origem)) {
         atualizarContadores();
         return;
@@ -1676,7 +1804,11 @@ function receberComentario(dados) {
 
     comentarios.push(novoComentario);
 
-    adicionarCartao(novoComentario);
+    if (somenteNomes) {
+        atualizarPainel();
+    } else {
+        adicionarCartao(novoComentario);
+    }
 }
 
 
@@ -1847,18 +1979,6 @@ function alternarLido(id) {
 
 
 /* =====================================
-   PAUSAR E CONTINUAR
-===================================== */
-
-function alternarPausa() {
-
-    pausado = !pausado;
-
-    atualizarPainel();
-}
-
-
-/* =====================================
    FILTRO DO YOUTUBE
 ===================================== */
 
@@ -1877,6 +1997,18 @@ function alternarYoutube() {
 function alternarFacebook() {
 
     facebookAtivo = !facebookAtivo;
+
+    atualizarPainel();
+}
+
+
+/* =====================================
+   FILTRO DOS COMENTÁRIOS MANUAIS
+===================================== */
+
+function alternarManuais() {
+
+    manuaisAtivo = !manuaisAtivo;
 
     atualizarPainel();
 }
@@ -1922,6 +2054,226 @@ botaoYoutube.addEventListener("click", alternarYoutube);
 
 botaoFacebook.addEventListener("click", alternarFacebook);
 
+botaoManuais.addEventListener("click", alternarManuais);
+
+function sincronizarControlesAjuda() {
+    janelaAjuda.querySelectorAll("[data-ajuda-alvo]").forEach(exemplo => {
+        const idAlvo = exemplo.dataset.ajudaAlvo;
+        const alvo = document.getElementById(idAlvo);
+
+        if (!(alvo instanceof HTMLButtonElement)) {
+            console.error("Controle de ajuda não encontrado:", idAlvo);
+            return;
+        }
+
+        exemplo.disabled = alvo.disabled || alvo.hidden;
+
+        if (
+            idAlvo === "botaoYoutube" ||
+            idAlvo === "botaoFacebook" ||
+            idAlvo === "botaoManuais"
+        ) {
+            exemplo.classList.toggle("inativo", alvo.classList.contains("inativo"));
+            exemplo.classList.toggle("desativado", alvo.classList.contains("desativado"));
+
+            const indicadorExemplo = exemplo.querySelector(".indicador");
+            const indicadorAlvo = alvo.querySelector(".indicador");
+
+            if (indicadorExemplo && indicadorAlvo) {
+                indicadorExemplo.className = indicadorAlvo.className;
+                indicadorExemplo.style.cssText = indicadorAlvo.style.cssText;
+            }
+        } else if (idAlvo === "botaoSomenteNomes") {
+            exemplo.classList.toggle("ativo", alvo.classList.contains("ativo"));
+            exemplo.classList.toggle(
+                "somente-nomes-ativo",
+                alvo.classList.contains("somente-nomes-ativo")
+            );
+            exemplo.setAttribute(
+                "aria-pressed",
+                alvo.getAttribute("aria-pressed") || "false"
+            );
+        } else if (idAlvo === "botaoModoNoturno") {
+            exemplo.classList.toggle("ativo", alvo.classList.contains("ativo"));
+            exemplo.setAttribute(
+                "aria-pressed",
+                alvo.getAttribute("aria-pressed") || "false"
+            );
+        }
+    });
+}
+
+botaoAjuda.addEventListener("click", () => {
+    sincronizarControlesAjuda();
+    janelaAjuda.showModal();
+});
+
+fecharAjuda.addEventListener("click", () => janelaAjuda.close());
+
+janelaAjuda.addEventListener("click", evento => {
+    if (evento.target === janelaAjuda) {
+        janelaAjuda.close();
+        return;
+    }
+
+    if (!(evento.target instanceof Element)) return;
+
+    const botaoAlvo = evento.target.closest("[data-ajuda-alvo]");
+
+    if (botaoAlvo) {
+        const alvo = document.getElementById(botaoAlvo.dataset.ajudaAlvo);
+
+        if (!(alvo instanceof HTMLButtonElement)) {
+            console.error(
+                "Controle de ajuda não encontrado:",
+                botaoAlvo.dataset.ajudaAlvo
+            );
+            return;
+        }
+
+        if (!alvo.disabled && !alvo.hidden) alvo.click();
+        sincronizarControlesAjuda();
+        return;
+    }
+
+    const botaoDemo = evento.target.closest("[data-ajuda-demo]");
+    if (!botaoDemo) return;
+
+    const cartao = document.getElementById("comentarioExemploAjuda");
+    const texto = document.getElementById("textoExemploAjuda");
+    const nome = document.getElementById("nomeExemploAjuda");
+    const botaoLido = document.getElementById("marcarLidoExemploAjuda");
+    const botaoVerMais = document.getElementById("verMaisExemploAjuda");
+    const status = document.getElementById("statusExemploAjuda");
+    const formulario = document.getElementById("formEdicaoExemploAjuda");
+    const botaoRestaurar = document.getElementById("restaurarExemploAjuda");
+
+    switch (botaoDemo.dataset.ajudaDemo) {
+        case "fechar-ajuda":
+            janelaAjuda.close();
+            break;
+        case "fechar-fontes":
+            janelaFontes.close();
+            break;
+        case "fechar-historico":
+            janelaHistorico.close();
+            break;
+        case "lido": {
+            const lido = cartao.classList.toggle("comentario-lido");
+            botaoLido.textContent = lido ? "✓" : "○";
+            botaoLido.classList.toggle("marcado", lido);
+            botaoLido.setAttribute(
+                "aria-label",
+                lido ? "Marcar como não lido" : "Marcar como lido"
+            );
+            status.textContent = lido
+                ? "Comentário de demonstração marcado como lido."
+                : "Comentário de demonstração marcado como não lido.";
+            break;
+        }
+        case "ver-mais": {
+            const expandido = botaoVerMais.dataset.expandido !== "true";
+            botaoVerMais.dataset.expandido = String(expandido);
+            texto.textContent = expandido
+                ? "Este comentário de demonstração mostra que o botão Ver mais expande uma mensagem comprida para leitura."
+                : "Este comentário é apenas uma demonstração.";
+            botaoVerMais.textContent = expandido ? "Ver menos" : "Ver mais";
+            break;
+        }
+        case "remover":
+        case "excluir-permanente":
+            cartao.hidden = true;
+            botaoRestaurar.hidden = false;
+            status.textContent = botaoDemo.dataset.ajudaDemo === "remover"
+                ? "Comentário de demonstração removido. Use Restaurar exemplo para recuperá-lo."
+                : "Exclusão permanente simulada somente no comentário de demonstração.";
+            break;
+        case "restaurar-exemplo":
+            cartao.hidden = false;
+            botaoRestaurar.hidden = true;
+            status.textContent = "Comentário de demonstração restaurado.";
+            break;
+        case "editar":
+            document.getElementById("nomeFormularioExemploAjuda").value =
+                nome.textContent;
+            document.getElementById("textoFormularioExemploAjuda").value =
+                texto.textContent;
+            formulario.hidden = false;
+            break;
+        case "cancelar-edicao":
+            formulario.hidden = true;
+            status.textContent = "Edição de demonstração cancelada.";
+            break;
+        case "restaurar-original":
+            nome.textContent = "Maria (exemplo)";
+            texto.textContent = "Este comentário é apenas uma demonstração.";
+            botaoVerMais.dataset.expandido = "false";
+            botaoVerMais.textContent = "Ver mais";
+            cartao.classList.remove("comentario-lido");
+            botaoLido.textContent = "○";
+            botaoLido.classList.remove("marcado");
+            botaoLido.setAttribute("aria-label", "Marcar como lido");
+            cartao.hidden = false;
+            botaoRestaurar.hidden = true;
+            formulario.hidden = true;
+            status.textContent = "Exemplo restaurado ao conteúdo original.";
+            break;
+        case "selecionar-historico": {
+            const checkbox = document.getElementById(
+                "checkboxHistoricoExemploAjuda"
+            );
+            const item = document.getElementById("itemHistoricoExemploAjuda");
+            checkbox.checked = !checkbox.checked;
+            item.classList.toggle("selecionado", checkbox.checked);
+            botaoDemo.textContent = checkbox.checked
+                ? "Desmarcar comentário"
+                : "Selecionar para excluir";
+            break;
+        }
+        default:
+            console.error("Ação de demonstração desconhecida:", botaoDemo.dataset.ajudaDemo);
+    }
+});
+
+document.getElementById("formEdicaoExemploAjuda").addEventListener(
+    "submit",
+    evento => {
+        evento.preventDefault();
+        document.getElementById("nomeExemploAjuda").textContent =
+            document.getElementById("nomeFormularioExemploAjuda").value.trim() ||
+            "Maria (exemplo)";
+        document.getElementById("textoExemploAjuda").textContent =
+            document.getElementById("textoFormularioExemploAjuda").value.trim();
+        document.getElementById("formEdicaoExemploAjuda").hidden = true;
+        document.getElementById("statusExemploAjuda").textContent =
+            "Alterações aplicadas somente ao comentário de demonstração.";
+    }
+);
+
+function aplicarModoNoturno(ativado) {
+
+    document.body.classList.toggle("tema-noturno", ativado);
+    logoCabecalho.src = ativado
+        ? "icons/image.png"
+        : logoCabecalhoModoClaro;
+    botaoModoNoturno.classList.toggle("ativo", ativado);
+    botaoModoNoturno.setAttribute("aria-pressed", String(ativado));
+    botaoModoNoturno.setAttribute(
+        "aria-label",
+        ativado ? "Desativar modo noturno" : "Ativar modo noturno"
+    );
+}
+
+botaoModoNoturno.addEventListener("click", () => {
+
+    const ativado = !document.body.classList.contains("tema-noturno");
+    aplicarModoNoturno(ativado);
+
+    try {
+        localStorage.setItem(CHAVE_TEMA_NOTURNO, String(ativado));
+    } catch (erro) {}
+});
+
 botaoSomenteNomes.addEventListener("click", () => {
     somenteNomes = !somenteNomes;
     atualizarPainel();
@@ -1930,8 +2282,6 @@ botaoSomenteNomes.addEventListener("click", () => {
 diminuirFonte.addEventListener("click", diminuirTamanhoFonte);
 
 aumentarFonte.addEventListener("click", aumentarTamanhoFonte);
-
-botaoPausa.addEventListener("click", alternarPausa);
 
 botaoFontes.addEventListener("click", abrirFontes);
 
@@ -2080,14 +2430,38 @@ botaoDesfazer.addEventListener("click", desfazerExclusao);
    INICIALIZAÇÃO
 ===================================== */
 
-historicoPronto.then(() => {
-    historicoComentarios
-        .filter(comentario => (
-            comentario.origem === "manual" ||
-            comentario.origem === "whatsapp"
-        ))
-        .forEach(receberComentario);
-});
+async function removerComentariosManuaisAoFechar() {
+
+    try {
+        const resultado = await chrome.storage.local.get(
+            CHAVE_HISTORICO_COMENTARIOS
+        );
+        const historico = resultado[CHAVE_HISTORICO_COMENTARIOS];
+
+        if (!Array.isArray(historico)) return;
+
+        await chrome.storage.local.set({
+            [CHAVE_HISTORICO_COMENTARIOS]: historico.filter(comentario => (
+                comentario &&
+                comentario.origem !== "manual" &&
+                comentario.origem !== "whatsapp"
+            ))
+        });
+    } catch (erro) {
+        console.error("Erro ao remover comentários manuais:", erro);
+    }
+}
+
+window.addEventListener("pagehide", removerComentariosManuaisAoFechar);
+
+historicoPronto.then(removerComentariosManuaisAoFechar);
+
+try {
+    localStorage.removeItem("livechat_altura_cabecalho");
+    aplicarModoNoturno(
+        localStorage.getItem(CHAVE_TEMA_NOTURNO) === "true"
+    );
+} catch (erro) {}
 
 atualizarPainel();
 

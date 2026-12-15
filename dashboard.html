@@ -21,7 +21,6 @@
 
         <!-- CABEÇALHO -->
         <header class="cabecalho">
-
             <img
                 class="logo-cabecalho"
                 src="https://www.paroquiaespiritosanto.com.br/min/img/logos/logo-preto-horizontal.png"
@@ -32,14 +31,29 @@
                 <h1>Comentários da Live – PES</h1>
             </div>
 
-            <button
-                id="botaoHistorico"
-                class="botao-historico"
-                type="button"
-                aria-label="Abrir histórico de comentários"
-            >
-                Histórico
-            </button>
+            <div class="acoes-cabecalho">
+                <button
+                    id="botaoModoNoturno"
+                    class="botao-modo-noturno"
+                    type="button"
+                    aria-label="Ativar modo noturno"
+                    aria-pressed="false"
+                    title="Modo noturno"
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"></path>
+                    </svg>
+                </button>
+
+                <button
+                    id="botaoHistorico"
+                    class="botao-historico"
+                    type="button"
+                    aria-label="Abrir histórico de comentários"
+                >
+                    Histórico
+                </button>
+            </div>
 
         </header>
 
@@ -72,6 +86,19 @@
                     <span
                         class="indicador"
                         id="indicadorFacebook"
+                    ></span>
+                </button>
+
+                <button
+                    id="botaoManuais"
+                    class="plataforma manual"
+                    type="button"
+                >
+                    <span class="icone-manual">✎</span>
+                    Manuais
+                    <span
+                        class="indicador"
+                        id="indicadorManuais"
                     ></span>
                 </button>
 
@@ -171,6 +198,15 @@
             <div class="acoes-rodape">
 
                 <button
+                    id="botaoAjuda"
+                    class="botao-fontes"
+                    type="button"
+                    aria-label="Abrir ajuda do painel"
+                >
+                    Ajuda
+                </button>
+
+                <button
                     id="botaoFontes"
                     class="botao-fontes"
                     type="button"
@@ -186,14 +222,6 @@
                     hidden
                 >
                     Desfazer exclusão
-                </button>
-
-                <button
-                    id="botaoPausa"
-                    class="botao-pausa"
-                    type="button"
-                >
-                    Pausar
                 </button>
 
             </div>
@@ -394,6 +422,205 @@
             </button>
         </div>
 
+    </dialog>
+
+    <!-- AJUDA DO PAINEL -->
+    <dialog
+        id="janelaAjuda"
+        class="janela-ajuda janela-historico"
+        aria-labelledby="tituloAjuda"
+    >
+        <div class="janela-historico-cabecalho">
+            <h2 id="tituloAjuda">Ajuda do painel</h2>
+            <button
+                id="fecharAjuda"
+                class="botao-fechar-historico"
+                type="button"
+                aria-label="Fechar ajuda"
+            >
+                ×
+            </button>
+        </div>
+
+        <div class="conteudo-ajuda">
+            <section class="secao-ajuda">
+                <h3>Controles do painel</h3>
+                <div class="lista-ajuda">
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button class="plataforma youtube" type="button" data-ajuda-alvo="botaoYoutube">
+                                <span class="icone-youtube">▶</span> YouTube <span class="indicador"></span>
+                            </button>
+                            <button class="plataforma facebook" type="button" data-ajuda-alvo="botaoFacebook">
+                                <span class="icone-facebook">f</span> Facebook <span class="indicador"></span>
+                            </button>
+                            <button class="plataforma manual" type="button" data-ajuda-alvo="botaoManuais">
+                                <span class="icone-manual">✎</span> Manuais <span class="indicador"></span>
+                            </button>
+                        </div>
+                        <div>
+                            <dt>Filtros por origem</dt>
+                            <dd>Ativam ou ocultam cada origem. Os pontos mostram conexão e estado do filtro; novas mensagens de uma origem desligada não entram na lista.</dd>
+                        </div>
+                    </div>
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button id="botaoNomesAjuda" class="botao-somente-nomes" type="button" data-ajuda-alvo="botaoSomenteNomes">
+                                <span aria-hidden="true">@</span> Nomes <span class="indicador-modo-nomes" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                        <div>
+                            <dt>Nomes</dt>
+                            <dd>Mostra um cartão por nome, ignorando diferenças de maiúsculas, acentos e espaços extras.</dd>
+                        </div>
+                    </div>
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda controle-fonte">
+                            <button type="button" aria-label="Diminuir fonte" data-ajuda-alvo="diminuirFonte">−</button>
+                            <button type="button" aria-label="Aumentar fonte" data-ajuda-alvo="aumentarFonte">+</button>
+                        </div>
+                        <div>
+                            <dt>− e +</dt>
+                            <dd>Diminuem ou aumentam o tamanho dos nomes e dos comentários.</dd>
+                        </div>
+                    </div>
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button class="botao-adicionar-manual" type="button" aria-label="Adicionar comentário manualmente" data-ajuda-alvo="adicionarComentarioManual">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        <div>
+                            <dt>Adicionar comentário</dt>
+                            <dd>Abre o formulário para incluir um comentário manual ou do WhatsApp. No formulário, × fecha, Cancelar descarta e Adicionar salva o comentário.</dd>
+                        </div>
+                    </div>
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button class="botao-modo-noturno" type="button" aria-label="Alternar modo noturno" data-ajuda-alvo="botaoModoNoturno">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"></path></svg>
+                            </button>
+                            <button class="botao-historico" type="button" data-ajuda-alvo="botaoHistorico">Histórico</button>
+                            <button class="botao-fechar-historico" type="button" aria-label="Fechar histórico" data-ajuda-demo="fechar-historico">×</button>
+                        </div>
+                        <div>
+                            <dt>Modo noturno e Histórico</dt>
+                            <dd>O primeiro alterna os temas e lembra sua escolha. Histórico abre os comentários salvos.</dd>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="secao-ajuda">
+                <h3>Rodapé</h3>
+                <div class="lista-ajuda">
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button class="botao-fontes" type="button" data-ajuda-demo="fechar-ajuda">Ajuda</button>
+                            <button class="botao-fontes" type="button" data-ajuda-alvo="botaoFontes">Fontes</button>
+                            <button class="botao-fechar-historico" type="button" aria-label="Fechar janela de fontes" data-ajuda-demo="fechar-fontes">×</button>
+                            <button class="botao-desfazer" type="button" data-ajuda-alvo="botaoDesfazer">Desfazer exclusão</button>
+                        </div>
+                        <div>
+                            <dt>Ajuda, Fontes e Desfazer exclusão</dt>
+                            <dd>Ajuda abre este guia; Fontes lista as páginas que enviam comentários; Desfazer restaura o último comentário removido.</dd>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="secao-ajuda">
+                <h3>Botões do comentário</h3>
+                <div class="lista-ajuda">
+                    <div class="item-ajuda item-ajuda-comentario">
+                        <div class="demonstracao-comentario-ajuda">
+                            <article id="comentarioExemploAjuda" class="cartao-comentario">
+                                <div class="cabecalho-comentario">
+                                    <span class="origem manual">MANUAL</span>
+                                    <div class="identidade-comentario">
+                                        <strong id="nomeExemploAjuda" class="nome-comentario">Maria (exemplo)</strong>
+                                    </div>
+                                    <div class="acoes-comentario">
+                                        <button class="botao-remover" type="button" aria-label="Excluir comentário de exemplo" data-ajuda-demo="remover">×</button>
+                                        <button id="marcarLidoExemploAjuda" class="botao-lido" type="button" aria-label="Marcar como lido" data-ajuda-demo="lido">○</button>
+                                    </div>
+                                </div>
+                                <p id="textoExemploAjuda" class="texto-comentario">Este comentário é apenas uma demonstração.</p>
+                                <button id="verMaisExemploAjuda" class="botao-ver-mais" type="button" data-ajuda-demo="ver-mais">Ver mais</button>
+                            </article>
+                            <button id="restaurarExemploAjuda" class="botao-desfazer" type="button" data-ajuda-demo="restaurar-exemplo" hidden>Restaurar exemplo</button>
+                            <p id="statusExemploAjuda" class="status-exemplo-ajuda" aria-live="polite"></p>
+                            <div class="menu-ajuda-exemplo" aria-label="Exemplo das ações do botão direito">
+                                <button type="button" data-ajuda-demo="editar">Editar comentário</button>
+                                <button type="button" data-ajuda-demo="restaurar-original">Restaurar comentário original</button>
+                                <button type="button" data-ajuda-demo="excluir-permanente">Excluir permanentemente</button>
+                            </div>
+                            <form id="formEdicaoExemploAjuda" class="form-edicao-comentario formulario-exemplo-ajuda" hidden>
+                                <div class="janela-edicao-cabecalho">
+                                    <strong>Edição de exemplo</strong>
+                                    <button class="botao-fechar-edicao" type="button" aria-label="Fechar edição de exemplo" data-ajuda-demo="cancelar-edicao">×</button>
+                                </div>
+                                <label>
+                                    Nome de exemplo
+                                    <input id="nomeFormularioExemploAjuda" type="text" maxlength="80">
+                                </label>
+                                <label>
+                                    Comentário de exemplo
+                                    <textarea id="textoFormularioExemploAjuda" rows="3"></textarea>
+                                </label>
+                                <div class="acoes-edicao-comentario">
+                                    <button class="botao-desfazer" type="button" data-ajuda-demo="cancelar-edicao">Cancelar</button>
+                                    <button class="botao-pausa" type="submit">Salvar alterações</button>
+                                </div>
+                            </form>
+                        </div>
+                        <div>
+                            <dt>Marcar como lido, excluir e Ver mais</dt>
+                            <dd>Os botões acima funcionam neste comentário de demonstração: marque como lido, remova/restaure ou expanda o texto sem alterar seus comentários reais.</dd>
+                            <p class="dica-ajuda">Na lista real, o botão direito abre Editar, Restaurar original (quando disponível) e Excluir permanentemente.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="secao-ajuda">
+                <h3>Histórico e janelas</h3>
+                <div class="lista-ajuda">
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <button class="botao-fontes-historico" type="button" data-ajuda-alvo="botaoFontesHistorico">Fontes</button>
+                            <button class="botao-exportar-historico" type="button" data-ajuda-alvo="exportarComentariosHistorico">Exportar comentários</button>
+                            <button class="botao-apagar-historico" type="button" aria-label="Apagar histórico" data-ajuda-alvo="apagarHistorico">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v7m6-7v7"></path></svg>
+                            </button>
+                        </div>
+                        <div>
+                            <dt>Fontes, exportar e lixeira</dt>
+                            <dd>No Histórico, Fontes mostra as origens salvas; Exportar cria um TXT. A lixeira apaga os itens selecionados ou todo o histórico, sempre após confirmação.</dd>
+                        </div>
+                    </div>
+                    <div class="item-ajuda">
+                        <div class="exemplos-ajuda">
+                            <div class="demonstracao-historico-ajuda">
+                                <div id="itemHistoricoExemploAjuda" class="item-historico">
+                                    <input id="checkboxHistoricoExemploAjuda" class="checkbox-historico" type="checkbox" aria-label="Selecionar comentário de exemplo">
+                                    <article class="cartao-comentario">
+                                        <strong class="nome-comentario">Comentário salvo (exemplo)</strong>
+                                    </article>
+                                </div>
+                                <button id="selecionarHistoricoExemploAjuda" class="botao-fontes-historico" type="button" data-ajuda-demo="selecionar-historico">Selecionar para excluir</button>
+                            </div>
+                        </div>
+                        <div>
+                            <dt>Selecionar comentário</dt>
+                            <dd>No histórico, clique com o botão direito em um comentário para selecioná-lo ou desmarcá-lo antes de usar a lixeira.</dd>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
     </dialog>
 
 

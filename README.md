@@ -7,9 +7,12 @@ Extensão para Chrome (Manifest V3) da PASCOM da Paróquia Espírito Santo. PES 
 - Captura comentários do chat ao vivo do YouTube e do Facebook.
 - Exibe tudo em um painel único (`dashboard.html`), identificando a origem de cada comentário.
 - Evita comentários duplicados, com histórico persistido em `chrome.storage`.
-- Permite ativar ou desativar cada plataforma, com indicador de conexão.
+- Permite ativar ou desativar YouTube, Facebook e comentários manuais independentemente.
+- Mantém os comentários manuais separados dos comentários importados pelas fontes originais.
+- Remove automaticamente os comentários manuais ao fechar o painel.
 - Permite alternar entre a exibição completa dos comentários e somente os nomes dos usuários.
 - Permite marcar comentários como lidos, excluir e desfazer a exclusão.
+- Atualiza a contagem ao excluir comentários permanentemente.
 - Permite cadastrar manualmente comentários e intenções, integrados à lista
   principal e ao histórico persistente, com origem Manual ou WhatsApp.
 - Permite editar comentários ou excluí-los permanentemente pelo menu do botão direito; edições também atualizam o histórico sem alterar a data original.
@@ -19,8 +22,12 @@ Extensão para Chrome (Manifest V3) da PASCOM da Paróquia Espírito Santo. PES 
   de mídia acessível.
 - Mantém um histórico local em `chrome.storage.local`, acessível pelo cabeçalho
   mesmo após fechar o painel ou atualizar a extensão.
-- Exibe a quantidade de comentários do histórico e permite consultar as lives
-  das quais eles vieram.
+- Exibe todos os comentários do histórico em uma única lista cronológica.
+- Mostra a data e o horário de cada comentário no histórico.
+- Identifica a origem de cada comentário e abre a transmissão ou publicação
+  original quando uma URL está disponível.
+- Exibe YouTube, Facebook e comentários Manuais na opção **Fontes**, tanto no
+  painel principal quanto no histórico.
 - Permite exportar todos os comentários do histórico em um arquivo TXT,
   organizado do mais antigo para o mais recente.
 - Exibe o histórico em ordem cronológica, preservando a posição de rolagem durante novas chegadas.
@@ -28,7 +35,65 @@ Extensão para Chrome (Manifest V3) da PASCOM da Paróquia Espírito Santo. PES 
   individualmente ou todos de uma vez, inclusive pelo menu do botão direito.
 - Permite pausar o recebimento de comentários.
 - Permite ajustar o tamanho da fonte.
+- Permite ajustar manualmente a altura do cabeçalho e salva essa preferência
+  no navegador deste computador.
 - Expande automaticamente os comentários do Facebook, a partir do painel.
+
+## Guia dos botões
+
+### Cabeçalho
+
+| Botão ou controle | Função |
+|---|---|
+| `Histórico` | Abre o histórico persistente de comentários em uma única lista cronológica. |
+| Região inferior do cabeçalho | Passe o mouse sobre a borda inferior do cabeçalho e arraste para cima ou para baixo para ajustar sua altura. A preferência fica salva localmente neste dispositivo. |
+
+### Barra superior
+
+| Botão | Função |
+|---|---|
+| `YouTube` | Ativa ou desativa a exibição dos comentários recebidos do YouTube. O indicador verde significa conectado e ativo, cinza significa sem aba conectada e vermelho significa conectado, mas desativado. |
+| `Facebook` | Ativa ou desativa a exibição dos comentários recebidos do Facebook. O indicador funciona da mesma forma que no botão do YouTube. |
+| `Manuais` | Ativa ou desativa a exibição dos comentários criados manualmente ou selecionados com origem WhatsApp. |
+| `Nomes` | Alterna entre o conteúdo completo dos cartões e a exibição exclusiva dos nomes dos usuários. |
+| `−` | Diminui o tamanho da fonte dos nomes e textos dos comentários, até o limite configurado pela extensão. |
+| `+` | Aumenta o tamanho da fonte dos nomes e textos dos comentários, até o limite configurado pela extensão. |
+| Botão de comentário (balão com lápis) | Abre o formulário para cadastrar um comentário manual e escolher a origem entre Manual ou WhatsApp. |
+
+### Menu de um comentário
+
+Passe o cursor sobre o comentário ou clique com o botão direito dele para acessar as ações individuais:
+
+| Botão ou ação | Função |
+|---|---|
+| `×` | Remove o comentário da lista atual. Pode ser desfeito pelo botão `Desfazer exclusão`, quando disponível. |
+| `○` / `✓` | Marca o comentário como não lido ou lido. |
+| `Editar comentário` | Permite alterar o nome e o texto do comentário. |
+| `Restaurar comentário original` | Recupera o conteúdo existente antes da primeira edição manual. |
+| `Excluir permanentemente` | Remove o comentário do painel e do histórico persistente. Essa ação não pode ser desfeita e atualiza a contagem. |
+
+O horário exibido no cartão usa o horário informado pela plataforma quando disponível. Para comentários do Facebook, o horário pode ser aproximado. Quando não há horário da plataforma, é usado o horário em que o painel recebeu o comentário.
+
+### Rodapé
+
+| Botão | Função |
+|---|---|
+| `Fontes` | Abre as fontes enviando comentários no painel ativo. Inclui YouTube, Facebook e a fonte `Comentários Manuais`. |
+| `Desfazer exclusão` | Restaura o comentário excluído recentemente da lista principal. |
+| `Pausar` | Interrompe o recebimento de novos comentários externos. Ao retomar, o botão passa a mostrar `Continuar`. Comentários manuais não são afetados pela pausa. |
+
+### Histórico
+
+| Botão ou controle | Função |
+|---|---|
+| `Fontes` | Lista as fontes presentes no histórico: transmissões do YouTube, publicações do Facebook e comentários Manuais/WhatsApp. |
+| Exportar comentários | Salva os comentários do histórico em um arquivo TXT em ordem cronológica. |
+| Ícone de lixeira | Quando nenhum comentário está selecionado, apaga todo o histórico após confirmação. Quando há seleções, apaga somente os comentários selecionados. |
+| Caixa de seleção | Seleciona um comentário individual para exclusão. |
+| Menu do botão direito no histórico | Permite selecionar ou desmarcar um comentário para exclusão. |
+| Identificação YouTube/Facebook | Link clicável que abre a transmissão ou publicação original, desde que uma URL esteja disponível. |
+
+O histórico não usa abas: todos os comentários permanecem juntos em uma única lista. Cada cartão mostra nome, texto, data, horário e origem. Comentários manuais não reaparecem após fechar e reabrir o painel.
 
 ## Estrutura
 
